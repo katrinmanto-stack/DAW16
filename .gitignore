@@ -1,0 +1,7 @@
+node_modules/
+www/
+.DS_Store
+# تولید خودکار توسط scripts/build.js
+css/fonts/
+css/fonts.css
+js/vendor/

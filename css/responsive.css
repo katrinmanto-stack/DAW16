@@ -1,0 +1,15 @@
+/* Responsive overrides for Beat & Vocal Studio */
+@media (max-width: 760px) {
+  .studio-grid { grid-template-columns: minmax(0, 1fr); }
+  .analysis-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #viewStudio .card { min-width: 0; }
+}
+@media (max-width: 380px) {
+  .analysis-cards { grid-template-columns: minmax(0, 1fr); }
+  #viewStudio .row { flex-wrap: wrap; }
+}
+
+/* FIX: .controls{grid-area:controls} (از چیدمان اصلی) روی دو کارت استودیو هم اعمال می‌شد و هر دو را در یک خانه‌ی گرید روی هم می‌انداخت */
+.studio-grid > .controls { grid-area: auto; }
+/* کارت‌ها به اندازه‌ی محتوای خودشان بمانند تا ردیف‌ها (دکمه‌ها) برای هم‌قدشدن با کارت کناری کش نیایند */
+.studio-grid > .card { align-content: start; align-self: start; }

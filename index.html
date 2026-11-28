@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAS STUDIO v16 | Professional Audio Workstation</title>
+<link rel="stylesheet" href="./css/fonts.css">
+<link rel="stylesheet" href="./css/style.css">
+<link rel="stylesheet" href="./css/responsive.css">
+<link rel="stylesheet" href="./css/v15.css">
+<link rel="stylesheet" href="./css/v16.css">
+</head>
+<body>
+<main class="app" dir="rtl" lang="fa">
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="2.5" y="2.5" width="27" height="27" rx="8" fill="none" stroke="currentColor" stroke-opacity=".3"/><path d="M10 8v16M16 8v16M22 8v16" stroke="currentColor" stroke-opacity=".35" stroke-width="1.5" stroke-linecap="round"/><rect x="7.5" y="10" width="5" height="3.6" rx="1.2" fill="var(--accent)"/><rect x="13.5" y="17.5" width="5" height="3.6" rx="1.2" fill="var(--accent)"/><rect x="19.5" y="12.5" width="5" height="3.6" rx="1.2" fill="var(--accent)"/></svg>
+      <h1>MAS STUDIO</h1>
+      <span class="brand-kicker">PROFESSIONAL AUDIO WORKSTATION <b>V16</b></span>
+      <span class="muted small" id="tagline">مسترینگ هوشمند · اتوتیون · هارمونی وکال · استودیوی ضبط و میکس</span>
+    </div>
+    <div class="fileline" id="fileLine">
+      <span class="fname" id="fileName">در حال آماده‌سازی…</span>
+      <span class="tag" id="exampleTag" hidden>نمونه آزمایشی، آهنگ خودت را بارگذاری کن</span>
+      <span class="muted small num" id="fileMeta"></span>
+      <label class="btn primary" for="fileIn" id="pickBtn">انتخاب آهنگ</label>
+      <input id="fileIn" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg">
+    </div>
+  </header>
+
+  <section class="workspace-bar card" aria-label="مدیریت پروژه و ابزارهای سریع">
+    <div class="workspace-project">
+      <span class="workspace-label">پروژه فعال</span>
+      <strong id="activeProjectName">پروژه بدون نام</strong>
+      <span id="projectSaveState" class="small muted" role="status" aria-live="polite">ذخیره‌سازی خودکار آماده است</span>
+    </div>
+    <div class="workspace-actions">
+      <button id="projectManagerOpen" type="button" class="small">پروژه‌ها</button>
+      <button id="projectSaveNow" type="button" class="small primary">ذخیره پروژه</button>
+      <button id="undoAction" type="button" class="small" disabled aria-label="واگرد">↶ واگرد</button>
+      <button id="redoAction" type="button" class="small" disabled aria-label="از نو">↷ از نو</button>
+      <div class="mode-switch" role="group" aria-label="سطح رابط کاربری">
+        <button id="easyMode" type="button" aria-pressed="true" class="mode-active">ساده</button>
+        <button id="proMode" type="button" aria-pressed="false">حرفه‌ای</button>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="projectDialog" class="project-dialog" aria-labelledby="projectDialogTitle">
+    <div class="dialog-head"><div><span class="eyebrow">MAS STUDIO WORKSPACE</span><h2 id="projectDialogTitle">مدیریت پروژه‌ها</h2></div><button id="projectDialogClose" type="button" aria-label="بستن">✕</button></div>
+    <p class="small muted">تنظیمات و فایل‌های انتخاب‌شده در حافظه محلی همین دستگاه ذخیره می‌شوند.</p>
+    <div class="row project-create"><input id="newProjectName" type="text" maxlength="48" placeholder="نام پروژه جدید" aria-label="نام پروژه جدید"><button id="projectCreate" class="primary" type="button">پروژه جدید</button></div>
+    <div id="projectList" class="project-list" aria-live="polite"><p class="small muted">در حال بارگذاری پروژه‌ها…</p></div>
+    <div class="dialog-foot"><button id="projectExport" type="button">خروجی پشتیبان JSON</button><label class="btn small" for="projectImportFile">بازیابی پشتیبان</label><input id="projectImportFile" type="file" accept="application/json,.json"></div>
+  </dialog>
+
+  <section class="welcome-panel" aria-label="معرفی استودیو">
+    <div class="welcome-copy">
+      <span class="eyebrow"><i></i> YOUR SOUND. YOUR STUDIO.</span>
+      <h2>صدای خودت رو <em>حرفه‌ای</em> بساز.</h2>
+      <p>همه ابزارهای لازم برای مسترینگ، اصلاح کوک، ساخت هارمونی و ضبط و میکس وکال؛ در یک فضای یکپارچه.</p>
+    </div>
+    <div class="welcome-mark" aria-hidden="true"><span class="wm-ring"></span><span class="wm-core">M</span><div class="wm-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="welcome-foot"><span><b class="live-dot"></b> AUDIO ENGINE READY</span><span>DESIGNED FOR CREATORS</span></div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="بخش‌های برنامه">
+    <button class="tab" role="tab" id="tabMaster" aria-selected="true" aria-controls="viewMaster" type="button"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h2M7.5 7v10M12 3.5v17M16.5 8v8M21 12h-2"/></svg><span class="lbl">مسترینگ</span></button>
+    <button class="tab" role="tab" id="tabTune" aria-selected="false" aria-controls="viewTune" type="button"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15c3.2 0 3.2-6 6.5-6s3.2 6 6.5 6 3.2-6 6-6"/></svg><span class="lbl">اتوتیون</span></button>
+    <button class="tab" role="tab" id="tabVocal" aria-selected="false" aria-controls="viewVocal" type="button"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5.2"/><circle cx="15" cy="12" r="5.2"/></svg><span class="lbl">هارمونی وکال</span></button>
+    <button class="tab" role="tab" id="tabStudio" aria-selected="false" aria-controls="viewStudio" type="button"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/></svg><span class="lbl">استودیوی بیت و وکال</span></button>
+  </nav>
+
+  <div class="view" id="viewMaster" role="tabpanel" aria-labelledby="tabMaster">
+  <div class="dropnote small" id="dropNote">فایل WAV، MP3، FLAC یا M4A را روی صفحه رها کن. بهترین ورودی، میکس نهایی WAV با حدود ⁦−6⁩ دسی‌بل هدروم و بدون لیمیتر روی مستر است.</div>
+
+  <div class="layout">
+    <section class="card viewer" aria-label="پخش و مقایسه">
+      <div class="card-head">
+        <div class="seg-group" role="radiogroup" aria-label="نسخه پخش">
+          <input type="radio" name="ab" id="abA" value="A"><label class="seg" for="abA">اصلی</label>
+          <input type="radio" name="ab" id="abB" value="B" checked><label class="seg" for="abB">مسترشده</label>
+        </div>
+        <label class="check small"><input type="checkbox" id="match" checked> لودنس برابر هنگام مقایسه</label>
+        <label class="check small"><input type="checkbox" id="mono"> شنیدن مونو</label>
+        <div class="legend small muted"><span><i style="background:var(--wave-a)"></i>اصلی</span><span><i style="background:var(--wave-b)"></i>مسترشده</span></div>
+      </div>
+      <div class="stage"><canvas id="wave" aria-label="شکل موج اصلی و مسترشده"></canvas></div>
+      <div class="transport">
+        <button id="playBtn" class="primary" type="button" disabled>پخش</button>
+        <span class="num time" id="timeLbl">0:00 / 0:00</span>
+        <span class="muted small" id="matchNote"></span>
+        <span class="sys-banner" id="sysBanner" hidden><span id="sysBannerTxt"></span><button id="sysOff" type="button" class="small">برگشت به مرجع</button></span>
+      </div>
+      <div class="chips" id="musicInfo" hidden></div>
+    </section>
+
+    <aside class="card controls" aria-label="تنظیمات مسترینگ">
+      <div class="group">
+        <h2>پریست</h2>
+        <div class="presets" id="presets"></div>
+        <div class="mine" id="myPresets"></div>
+        <div class="row"><input type="text" id="presetName" maxlength="24" placeholder="نام پریست خودت" aria-label="نام پریست"><button id="presetSave" type="button" class="small">ذخیره تنظیمات فعلی</button></div>
+        <div class="small muted" id="presetNote">همه تنظیمات (EQ، ترمیم، دینامیک) در پریست ذخیره می‌شود.</div>
+      </div>
+      <div class="group">
+        <h2>لودنس و سقف پیک</h2>
+        <div class="ctl"><label for="target">لودنس هدف</label><output for="target" id="targetO" class="num"></output><input id="target" type="range" min="-20" max="-6" step="0.5" value="-14"></div>
+        <div class="ctl"><label for="ceiling">سقف True Peak</label><output for="ceiling" id="ceilingO" class="num"></output><input id="ceiling" type="range" min="-3" max="-0.1" step="0.1" value="-1"></div>
+        <div class="ctl"><label for="release">رهایی لیمیتر</label><output for="release" id="releaseO" class="num"></output><input id="release" type="range" min="40" max="300" step="5" value="120"></div>
+      </div>
+      <div class="group">
+        <h2>ترمیم صدا</h2>
+        <label class="check"><input type="checkbox" id="declip" checked> ترمیم نقاط ترکیده (کلیپ)</label>
+        <div class="small muted" id="declipInfo"></div>
+        <div class="ctl"><label for="bright">بازسازی روشنی (برای صدای خفه)</label><output for="bright" id="brightO" class="num"></output><input id="bright" type="range" min="0" max="1" step="0.05" value="0.3"></div>
+        <div class="small muted" id="brightInfo"></div>
+        <div class="ctl"><label for="harsh">کاهش زبری و تیزی</label><output for="harsh" id="harshO" class="num"></output><input id="harsh" type="range" min="0" max="1" step="0.05" value="0"></div>
+        <div class="ctl"><label for="denoise">کاهش نویز پس‌زمینه (هیس)</label><output for="denoise" id="denoiseO" class="num"></output><input id="denoise" type="range" min="0" max="1" step="0.05" value="0"></div>
+        <div class="small muted">نمونه نویز از ساکت‌ترین بخش‌های خود آهنگ برداشته می‌شود. زیاد که کنی صدا زیرآبی می‌شود، پس از کم شروع کن.</div>
+        <p class="small muted" style="margin:0">این ترمیم‌ها تخمین هوشمندانه‌اند و جزئیات واقعی از دست‌رفته را برنمی‌گردانند. هرچه مشکل شدیدتر باشد، نتیجه محدودتر است.</p>
+      </div>
+      <div class="group">
+        <div class="row" style="justify-content:space-between"><h2>تعادل تُن (EQ)</h2><button id="autoEq" type="button" class="small">پیشنهاد از روی طیف</button></div>
+        <div class="ctl"><label for="eqLow">باس ‎(80Hz)</label><output for="eqLow" id="eqLowO" class="num"></output><input id="eqLow" type="range" min="-6" max="6" step="0.5" value="0"></div>
+        <div class="ctl"><label for="eqLowMid">بدنه ‎(300Hz)</label><output for="eqLowMid" id="eqLowMidO" class="num"></output><input id="eqLowMid" type="range" min="-6" max="6" step="0.5" value="0"></div>
+        <div class="ctl"><label for="eqPres">حضور ‎(3.5kHz)</label><output for="eqPres" id="eqPresO" class="num"></output><input id="eqPres" type="range" min="-6" max="6" step="0.5" value="0"></div>
+        <div class="ctl"><label for="eqAir">هوا ‎(10kHz)</label><output for="eqAir" id="eqAirO" class="num"></output><input id="eqAir" type="range" min="-6" max="6" step="0.5" value="0"></div>
+        <div class="row small muted"><label class="btn small" for="refIn">آهنگ مرجع (اختیاری)</label><input id="refIn" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg"><span id="refName">بدون مرجع، هدف عمومی استفاده می‌شود</span></div>
+      </div>
+      <div class="group">
+        <h2>دینامیک و استریو</h2>
+        <div class="ctl"><label for="comp">کمپرسور مولتی‌باند</label><output for="comp" id="compO" class="num"></output><input id="comp" type="range" min="0" max="1" step="0.05" value="0.4"></div>
+        <div class="ctl"><label for="sat">ساچوریشن ملایم</label><output for="sat" id="satO" class="num"></output><input id="sat" type="range" min="0" max="0.6" step="0.02" value="0.12"></div>
+        <div class="row small"><span>نوع گرما</span>
+          <div class="seg-group" role="radiogroup" aria-label="نوع ساچوریشن">
+            <input type="radio" name="satType" id="satSoft" value="soft" checked><label class="seg" for="satSoft">نرم</label>
+            <input type="radio" name="satType" id="satTube" value="tube"><label class="seg" for="satTube">لامپی</label>
+            <input type="radio" name="satType" id="satTape" value="tape"><label class="seg" for="satTape">نواری</label>
+          </div>
+        </div>
+        <div class="small muted">«لامپی» هارمونیک زوج اضافه می‌کند (گرم و پُر)، «نواری» لبه تیز بالا را نرم می‌کند و «نرم» متقارن و خنثی است.</div>
+        <div class="ctl"><label for="width">عرض استریو</label><output for="width" id="widthO" class="num"></output><input id="width" type="range" min="0.8" max="1.4" step="0.01" value="1.05"></div>
+      </div>
+      <div class="group">
+        <button id="masterBtn" class="primary" type="button" disabled>مسترینگ کن</button>
+        <div class="bar" aria-hidden="true"><div id="progBar"></div></div>
+        <div class="status small muted" id="status" role="status" aria-live="polite"></div>
+        <div class="notice dirty small" id="dirty" hidden>تنظیمات تغییر کرده است. برای شنیدن نتیجه دوباره مسترینگ کن.</div>
+      </div>
+      <div class="group">
+        <h2>خروجی</h2>
+        <div class="row">
+          <div class="seg-group" role="radiogroup" aria-label="عمق بیت">
+            <input type="radio" name="bits" id="bit16" value="16"><label class="seg" for="bit16">16 بیت</label>
+            <input type="radio" name="bits" id="bit24" value="24" checked><label class="seg" for="bit24">24 بیت</label>
+          </div>
+          <label class="check small"><input type="checkbox" id="dither"> دیدر</label>
+        </div>
+        <button id="saveBtn" type="button" disabled>ذخیره نسخه مسترشده</button>
+        <p class="small muted" style="margin:0" id="saveNote">دیدر را فقط برای 16 بیت روشن کن.</p>
+      </div>
+    </aside>
+
+    <div class="analysis">
+      <section class="card report" id="reportCard" aria-label="کارنامه آهنگ">
+        <div class="card-head"><h2>کارنامه آهنگ</h2><span class="muted small">نمره‌ی آمادگی انتشار، از ۰ تا ۱۰۰</span></div>
+        <div class="scores">
+          <div class="scorebox" id="scoreA" hidden><div class="ring" data-lv="warn"><span class="num">0</span></div><div class="sl"><span class="lab small muted"></span><b class="gr"></b></div></div>
+          <span class="delta num" id="scoreDelta" hidden></span>
+          <div class="scorebox" id="scoreB" hidden><div class="ring" data-lv="warn"><span class="num">0</span></div><div class="sl"><span class="lab small muted"></span><b class="gr"></b></div></div>
+        </div>
+        <div class="small muted" id="partsLegend">نوار بالا: آهنگ اصلی · نوار پایین: مسترشده</div>
+        <div class="parts" id="reportParts"></div>
+        <ul class="iss-list" id="reportTips"></ul>
+        <div class="row"><button id="autoMasterBtn" class="primary" type="button">تنظیم خودکار مستر</button><span class="small muted grow">لغزنده‌های مستر را از روی همین کارنامه می‌چیند و مسترینگ می‌کند.</span></div>
+        <div id="autoWhyWrap" hidden><div class="small muted">تنظیماتی که چیدم و دلیلش:</div><ul class="why-list small" id="autoWhy"></ul></div>
+        <p class="small muted" style="margin:0">نمره‌ها از اندازه‌گیری‌های استاندارد (لودنس، پیک، دینامیک، طیف، استریو) و آستانه‌های عمومی می‌آیند. ژانر و سلیقه‌ی تو مهم‌تر از عدد است.</p>
+      </section>
+      <section class="card sys" id="sysCard" aria-label="شنیدن روی سیستم‌های مختلف">
+        <div class="card-head"><h2>آهنگ روی سیستم‌های مختلف</h2><span class="muted small" id="sysVer"></span></div>
+        <p class="small muted" style="margin:0" id="sysSum"></p>
+        <div class="sys-chips" id="sysChips" role="radiogroup" aria-label="سیستم پخش"></div>
+        <div class="small muted" id="sysDesc"></div>
+        <div class="stage"><canvas id="sysCv" aria-label="طیف آهنگ و طیف آن روی سیستم انتخاب‌شده"></canvas></div>
+        <div class="legend small muted"><span><i style="background:var(--wave-a)"></i>آهنگ</span><span><i style="background:var(--wave-b)"></i>شنیده‌شده روی این سیستم</span></div>
+        <ul class="iss-list" id="sysFind"></ul>
+        <div class="row"><label class="check small"><input type="checkbox" id="sysListen"> هنگام پخش با این سیستم بشنو</label><label class="check small" id="roadRow" hidden><input type="checkbox" id="roadNoise"> با صدای جاده</label></div>
+        <p class="small muted" style="margin:0">منحنی سیستم‌ها نمونه‌های رایج و تقریبی‌اند، نه اندازه‌گیری دستگاه خودت. فقط پخش را عوض می‌کنند و فایل خروجی تغییری نمی‌کند.</p>
+      </section>
+      <section class="card" aria-label="اندازه‌گیری‌ها">
+        <div class="card-head"><h2>اندازه‌گیری‌ها</h2><span class="muted small">پیش از مسترینگ و بعد از آن</span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>معیار</th><th>اصلی</th><th>مسترشده</th><th>راهنما</th></tr></thead>
+          <tbody id="meters"></tbody>
+        </table></div>
+      </section>
+      <section class="card" aria-label="لودنس در طول زمان">
+        <div class="card-head"><h2>لودنس در طول زمان</h2><span class="muted small">کوتاه‌مدت (پنجره سه‌ثانیه‌ای) · خط زرد: هدف</span></div>
+        <div class="stage"><canvas id="lt" aria-label="نمودار لودنس کوتاه‌مدت اصلی و مسترشده در طول زمان"></canvas></div>
+        <div class="legend small muted"><span><i style="background:var(--wave-a)"></i>اصلی</span><span><i style="background:var(--wave-b)"></i>مسترشده</span><span><i style="background:var(--target)"></i>هدف</span></div>
+      </section>
+      <section class="card" aria-label="طیف فرکانسی">
+        <div class="card-head"><h2>طیف فرکانسی</h2><span class="muted small">میانگین کل آهنگ، سطح‌ها در ناحیه 125Hz تا 4kHz هم‌تراز شده‌اند</span></div>
+        <div class="stage"><canvas id="spec" aria-label="طیف فرکانسی اصلی، مسترشده و هدف"></canvas></div>
+        <div class="legend small muted"><span><i style="background:var(--wave-a)"></i>اصلی</span><span><i style="background:var(--wave-b)"></i>مسترشده</span><span><i style="background:var(--target)"></i>هدف تقریبی</span></div>
+        <p class="small muted" style="margin:0" id="specNote">منحنی هدف یک مرجع عمومی برای موسیقی پاپ و راک است و قانون نیست. ژانر و سلیقه‌ات مهم‌تر است.</p>
+      </section>
+      <section class="card" aria-label="پیش‌بینی نرمال‌سازی پلتفرم‌ها">
+        <div class="card-head"><h2>پخش روی پلتفرم‌ها</h2><span class="muted small">تغییر ولوم احتمالی روی نسخه مسترشده</span></div>
+        <div class="plat" id="plats"></div>
+        <p class="small muted" style="margin:0">عددهای پلتفرم‌ها تقریبی‌اند. Spotify هدف ⁦−14 LUFS⁩ را منتشر کرده؛ برای Apple Music رقم ⁦−16⁩ در منابع رایج هست اما در مستندات رسمی خودش نیست. یک مستر با ⁦−14 LUFS⁩ و ⁦−1 dBTP⁩ برای همه پلتفرم‌های اصلی مناسب است.</p>
+      </section>
+      <div class="sources">
+        <span>منابع: <a href="https://www.izotope.com/en/learn/mastering-for-streaming-platforms.html" target="_blank" rel="noopener">iZotope، مسترینگ برای استریمینگ</a> · <a href="https://www.itu.int/rec/R-REC-BS.1770" target="_blank" rel="noopener">ITU-R BS.1770</a> · <a href="https://orphiq.com/resources/mastering-for-streaming" target="_blank" rel="noopener">Orphiq، راهنمای فرمت و لودنس</a></span>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="view" id="viewVocal" role="tabpanel" aria-labelledby="tabVocal" hidden>
+    <div class="dropnote small" id="vDropNote">یک وکال خشک بارگذاری کن: فقط صدای خواننده، بدون ریورب و بدون موسیقی، ترجیحاً تک‌نفره. هم‌صداها از روی خود صدای تو ساخته می‌شوند و با گام آهنگ هماهنگ‌اند. روی میکس کامل یا وکال دارای ریورب سنگین خوب جواب نمی‌دهد.</div>
+    <div class="layout">
+      <section class="card viewer" aria-label="وکال و هم‌صداها">
+        <div class="card-head">
+          <div class="fileline"><span class="fname" id="vName">هنوز وکالی بارگذاری نشده</span><span class="muted small num" id="vMeta"></span></div>
+          <div class="fileline"><label class="btn primary" for="vIn" id="vPick">انتخاب وکال</label><input id="vIn" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg"></div>
+        </div>
+        <div class="chips" id="vInfo" hidden></div>
+        <div class="stage"><canvas id="vpitch" aria-label="مسیر پیچ وکال و خطوط هم‌صداها"></canvas></div>
+        <div class="legend small muted"><span><i style="background:var(--wave-a)"></i>صدای اصلی</span><span><i style="background:var(--wave-b)"></i>اصلاح‌شده</span><span><i style="background:var(--good)"></i>هم‌صداها</span></div>
+        <div class="transport">
+          <button id="vPlay" class="primary" type="button" disabled>پخش</button>
+          <span class="num time" id="vTime">0:00 / 0:00</span>
+          <div class="seg-group" role="radiogroup" aria-label="نسخه پخش">
+            <input type="radio" name="vab" id="vabA" value="A" checked><label class="seg" for="vabA">صدای اصلی</label>
+            <input type="radio" name="vab" id="vabT" value="T" disabled><label class="seg" for="vabT">اصلاح‌شده</label>
+            <input type="radio" name="vab" id="vabB" value="B" disabled><label class="seg" for="vabB">با هم‌صدا</label>
+          </div>
+          <label class="check small"><input type="checkbox" id="vMatch" checked> لودنس برابر</label>
+        </div>
+        <div class="small muted" id="vNote"></div>
+      </section>
+
+      <aside class="card controls" aria-label="تنظیمات هارمونی">
+        <div class="group">
+          <h2>گام آهنگ</h2>
+          <div class="row">
+            <select id="vTonic" aria-label="نت اصلی گام" disabled></select>
+            <select id="vMode" aria-label="ماژور یا مینور" disabled><option value="maj">ماژور</option><option value="min">مینور</option></select>
+          </div>
+          <div class="small muted" id="vKeyNote">گام از روی ملودی خودت تشخیص داده می‌شود. اگر اشتباه بود دستی درستش کن، چون هم‌صداها از روی آن ساخته می‌شوند.</div>
+        </div>
+        <div class="group">
+          <h2>هم‌صداها</h2>
+          <label class="check"><input type="checkbox" id="vUseTuned" checked disabled> هم‌صداها از روی وکال اصلاح‌شده ساخته شوند</label>
+          <div class="sets" id="vSets"></div>
+          <div class="voices" id="vVoices"></div>
+        </div>
+        <div class="group">
+          <h2>حس و طبیعی بودن</h2>
+          <div class="ctl"><label for="vTune">دقت پیچ هم‌صداها</label><output for="vTune" id="vTuneO" class="num"></output><input id="vTune" type="range" min="0" max="1" step="0.05" value="0.3"></div>
+          <div class="ctl"><label for="vHuman">انسانی‌سازی (تأخیر و ناهمسانی)</label><output for="vHuman" id="vHumanO" class="num"></output><input id="vHuman" type="range" min="0" max="1" step="0.05" value="0.5"></div>
+          <div class="ctl"><label for="vSoft">نرمی (کاهش تیزی هم‌صداها)</label><output for="vSoft" id="vSoftO" class="num"></output><input id="vSoft" type="range" min="0" max="1" step="0.05" value="0.3"></div>
+          <div class="small muted">دقت پیچ ۰ یعنی هم‌صداها همان انحراف‌های طبیعی صدای تو را دارند و ۱ یعنی کاملاً روی نت درست کشیده می‌شوند.</div>
+        </div>
+        <div class="group">
+          <label class="check"><input type="checkbox" id="vLead" checked> صدای اصلی هم در خروجی باشد</label>
+          <div class="ctl"><label for="vLeadDb">ولوم صدای اصلی</label><output for="vLeadDb" id="vLeadDbO" class="num"></output><input id="vLeadDb" type="range" min="-12" max="3" step="0.5" value="0"></div>
+          <button id="vBuild" class="primary" type="button" disabled>ساخت هم‌صداها</button>
+          <div class="bar" aria-hidden="true"><div id="vProg"></div></div>
+          <div class="status small muted" id="vStatus" role="status" aria-live="polite"></div>
+          <div class="notice dirty small" id="vDirty" hidden>تنظیمات تغییر کرده است. دوباره «ساخت هم‌صداها» را بزن.</div>
+        </div>
+        <div class="group">
+          <h2>خروجی</h2>
+          <div class="row">
+            <div class="seg-group" role="radiogroup" aria-label="عمق بیت">
+              <input type="radio" name="vbits" id="vbit16" value="16"><label class="seg" for="vbit16">16 بیت</label>
+              <input type="radio" name="vbits" id="vbit24" value="24" checked><label class="seg" for="vbit24">24 بیت</label>
+            </div>
+          </div>
+          <button id="vSave" type="button" disabled>ذخیره WAV</button>
+          <button id="vToMaster" type="button" disabled>ارسال به مسترینگ</button>
+          <p class="small muted" style="margin:0">اگر «صدای اصلی هم در خروجی باشد» را خاموش کنی، فقط خود هم‌صداها ذخیره می‌شوند تا در نرم‌افزار میکس خودت تنظیمشان کنی.</p>
+        </div>
+      </aside>
+
+      <div class="analysis">
+        <section class="card" aria-label="درباره کیفیت هم‌صداها">
+          <h2>چه انتظاری داشته باشی</h2>
+          <p class="small muted" style="margin:0">این بخش هم‌صدا را با جابه‌جایی پیچ خود وکال می‌سازد (روش PSOLA، با حفظ رنگ صدا). برای کوک کردن خود وکال از زبانه «اتوتیون» استفاده کن و بعد برگرد اینجا تا هم‌صداها از روی نسخه اصلاح‌شده ساخته شوند. برای ایده‌پردازی، دموی سریع و لایه‌های پس‌زمینه عالی است. هم‌صدای نهایی یک آهنگ حرفه‌ای معمولاً با ضبط واقعی ساخته می‌شود و این بخش جای آن را نمی‌گیرد. نتیجه روی وکال تمیز و تک‌نفره بهتر است و روی وکال پر از ریورب یا چند خواننده هم‌زمان ضعیف می‌شود.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="view" id="viewTune" role="tabpanel" aria-labelledby="tabTune" hidden>
+    <div class="dropnote small" id="tDropNote">یک وکال خشک بارگذاری کن (فقط صدای خواننده، بدون ریورب و موسیقی). همان وکالی که اینجا بارگذاری کنی در «هارمونی وکال» هم در دسترس است.</div>
+    <div class="layout">
+      <section class="card viewer" aria-label="وکال و اتوتیون">
+        <div class="card-head">
+          <div class="fileline"><span class="fname" id="tName">هنوز وکالی بارگذاری نشده</span><span class="muted small num" id="tMeta"></span></div>
+          <div class="fileline"><label class="btn primary" for="tIn" id="tPick">انتخاب وکال</label><input id="tIn" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg"></div>
+        </div>
+        <div class="chips" id="tInfo" hidden></div>
+        <div class="stage"><canvas id="tpitch" aria-label="مسیر پیچ وکال، قبل و بعد از اتوتیون"></canvas></div>
+        <div class="legend small muted"><span><i style="background:var(--wave-a)"></i>صدای اصلی</span><span><i style="background:var(--wave-b)"></i>اصلاح‌شده</span></div>
+        <div class="transport">
+          <button id="tPlay" class="primary" type="button" disabled>پخش</button>
+          <span class="num time" id="tTime">0:00 / 0:00</span>
+          <div class="seg-group" role="radiogroup" aria-label="نسخه پخش">
+            <input type="radio" name="tvab" id="tvA" value="A" checked><label class="seg" for="tvA">صدای اصلی</label>
+            <input type="radio" name="tvab" id="tvT" value="T" disabled><label class="seg" for="tvT">اصلاح‌شده</label>
+          </div>
+          <label class="check small"><input type="checkbox" id="tMatch" checked> لودنس برابر</label>
+        </div>
+        <div class="small muted" id="tNote"></div>
+      </section>
+
+      <aside class="card controls" aria-label="تنظیمات اتوتیون">
+        <div class="group">
+          <h2>مدل</h2>
+          <div class="presets" id="tModels"></div>
+          <div class="small muted" id="tModelNote">یک مدل را انتخاب کن تا همه تنظیمات زیر برایت چیده شود. بعد می‌توانی هرکدام را دستی تغییر بدهی.</div>
+        </div>
+        <div class="group">
+          <h2>نت‌ها و گام</h2>
+          <div class="row">
+            <select id="tTonic" aria-label="نت اصلی گام" disabled></select>
+            <select id="tMode" aria-label="ماژور یا مینور" disabled><option value="maj">ماژور</option><option value="min">مینور</option></select>
+          </div>
+          <div class="small muted" id="tKeyNote">گام از روی ملودی خودت تشخیص داده می‌شود. اگر اشتباه بود دستی درستش کن.</div>
+          <div class="row"><label for="vTuneScale" class="small" style="flex:1 0 100%">نت‌های مجاز</label>
+            <select id="vTuneScale" class="grow" style="flex:1 0 100%" disabled>
+              <option value="follow">هم‌گام با گام آهنگ (ماژور یا مینور)</option>
+              <option value="chromatic">کروماتیک (همه نیم‌پرده‌ها)</option>
+              <option value="shur">شور، با کرن (تقریبی)</option>
+              <option value="quarter">همه ربع‌پرده‌ها</option>
+              <option value="custom">انتخاب دستی</option>
+            </select></div>
+          <div class="small muted">ردیف بالا نیم‌پرده‌ها و ردیف پایین ربع‌پرده‌هاست. هر نت را برای روشن یا خاموش کردن لمس کن. «+» یعنی یک ربع‌پرده بالاتر از آن نت (کرن E همان <span class="num">D#+</span> است). برای شور، نت اصلی را روی نت شاهد دستگاه بگذار.</div>
+          <div class="keys" id="vKeysMain" role="group" aria-label="نیم‌پرده‌های مجاز"></div>
+          <div class="keys q" id="vKeysQ" role="group" aria-label="ربع‌پرده‌های مجاز"></div>
+        </div>
+        <div class="group">
+          <h2>تنظیم دقیق</h2>
+          <div class="ctl"><label for="vTuneAmt">میزان اصلاح</label><output for="vTuneAmt" id="vTuneAmtO" class="num"></output><input id="vTuneAmt" type="range" min="0" max="1" step="0.05" value="0.8"></div>
+          <div class="ctl"><label for="vTuneSpeed">سرعت اصلاح (کمتر = رباتی‌تر)</label><output for="vTuneSpeed" id="vTuneSpeedO" class="num"></output><input id="vTuneSpeed" type="range" min="0" max="400" step="5" value="130"></div>
+          <div class="ctl"><label for="vTuneVib">حفظ ویبراتو</label><output for="vTuneVib" id="vTuneVibO" class="num"></output><input id="vTuneVib" type="range" min="0" max="1" step="0.05" value="1"></div>
+          <div class="group"><button id="nEdOpen" type="button">ویرایش دستی نت‌ها</button><div class="small muted" id="nEdInfo">پس از تحلیل وکال، نت‌ها را یکی‌یکی بالا یا پایین ببر.</div><div id="nEdList" style="max-height:260px;overflow:auto"></div></div>
+          <div class="ctl"><label for="vTuneRef">کوک مرجع (انحراف از ۴۴۰)</label><output for="vTuneRef" id="vTuneRefO" class="num"></output><input id="vTuneRef" type="range" min="-50" max="50" step="1" value="0"></div>
+          <div class="row"><button id="vTuneAuto" type="button" class="small" disabled>تشخیص کوک این وکال</button></div>
+          <div class="small muted" id="vTuneNote"></div>
+        </div>
+        <div class="group">
+          <h2>رنگ صدا</h2>
+          <div class="sets" id="vTuneVoices"></div>
+          <div class="ctl"><label for="vTuneForm">رنگ صدا (فرمانت)</label><output for="vTuneForm" id="vTuneFormO" class="num"></output><input id="vTuneForm" type="range" min="-8" max="8" step="0.5" value="0"></div>
+          <div class="ctl"><label for="vTuneShift">جابه‌جایی کل پیچ</label><output for="vTuneShift" id="vTuneShiftO" class="num"></output><input id="vTuneShift" type="range" min="-12" max="12" step="1" value="0"></div>
+          <div class="small muted">رنگ صدا را بدون تغییر نت‌ها جابه‌جا می‌کند: مثبت روشن‌تر و کوچک‌تر، منفی تیره‌تر و بزرگ‌تر. «دخترانه»، «پسرانه» و «غول» نت‌ها را هم بالا یا پایین می‌برند. اگر نمی‌خواهی نت‌ها با موسیقی ناهمخوان شوند، «جابه‌جایی کل پیچ» را ۰ یا مضرب ۱۲ بگذار.</div>
+        </div>
+        <div class="group">
+          <button id="vTuneBtn" class="primary" type="button" disabled>اعمال اتوتیون</button>
+          <div class="bar" aria-hidden="true"><div id="tProg"></div></div>
+          <div class="status small muted" id="tStatus" role="status" aria-live="polite"></div>
+          <div class="notice dirty small" id="vTuneDirty" hidden>تنظیمات تغییر کرده است. دوباره «اعمال اتوتیون» را بزن.</div>
+        </div>
+        <div class="group">
+          <h2>خروجی</h2>
+          <div class="row">
+            <div class="seg-group" role="radiogroup" aria-label="عمق بیت">
+              <input type="radio" name="tbits" id="tbit16" value="16"><label class="seg" for="tbit16">16 بیت</label>
+              <input type="radio" name="tbits" id="tbit24" value="24" checked><label class="seg" for="tbit24">24 بیت</label>
+            </div>
+          </div>
+          <button id="tSave" type="button" disabled>ذخیره WAV اصلاح‌شده</button>
+          <button id="tToMaster" type="button" disabled>ارسال به مسترینگ</button>
+          <button id="tToHarmony" type="button" disabled>ساخت هم‌صدا از روی این</button>
+        </div>
+      </aside>
+
+      <div class="analysis">
+        <section class="card" aria-label="درباره اتوتیون">
+          <h2>چه انتظاری داشته باشی</h2>
+          <p class="small muted" style="margin:0">اتوتیون خودکار است: هر نت را به نزدیک‌ترین نت مجاز می‌کشد (روش PSOLA، با حفظ رنگ صدا). روی اصلاح‌های کوچک تقریباً شفاف است و هرچه اصلاح بزرگ‌تر باشد صدا مصنوعی‌تر می‌شود. برای ویرایش تک‌تک نت‌ها از «ویرایش دستی نت‌ها» استفاده کن. وکال باید تمیز و تک‌نفره باشد. موسیقی ایرانی با ربع‌پرده را با «ایرانی» یا «انتخاب دستی» اصلاح کن، نه کروماتیک.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <section class="view" id="viewStudio" role="tabpanel" aria-labelledby="tabStudio" hidden>
+    <div class="studio-intro card"><h2>استودیوی بیت و وکال</h2><p class="small muted">بیت و وکال را وارد کن، آن‌ها را هم‌زمان پخش کن، وکال ضبط کن و گزارش اولیهٔ گام، محدودهٔ صوتی و تمپو را بگیر. تحلیل‌ها تخمینی‌اند و برای تصمیم نهایی باید با گوش بررسی شوند.</p></div>
+    <div class="studio-grid">
+      <section class="card controls">
+        <div class="group"><h2>۱. فایل بیت (Instrumental)</h2><label class="btn primary" for="beatFile">انتخاب بیت</label><input id="beatFile" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg"><div id="beatMeta" class="small muted">فایلی انتخاب نشده</div><div class="ctl"><label for="beatGain">ولوم بیت</label><output id="beatGainOut">80%</output><input id="beatGain" type="range" min="0" max="1.5" step="0.01" value="0.8"></div></div>
+        <div class="group"><h2>۲. فایل وکال</h2><label class="btn primary" for="vocalFile">انتخاب وکال</label><input id="vocalFile" type="file" accept="audio/*,.wav,.mp3,.flac,.m4a,.aac,.ogg"><div id="vocalMeta" class="small muted">فایلی انتخاب نشده</div><div class="ctl"><label for="vocalGain">ولوم وکال</label><output id="vocalGainOut">100%</output><input id="vocalGain" type="range" min="0" max="1.5" step="0.01" value="1"></div></div>
+        <div class="group"><h2>۳. هم‌ترازی</h2><div class="ctl"><label for="vocalOffset">شروع وکال نسبت به بیت (ثانیه)</label><output id="vocalOffsetOut">0.000 s</output><input id="vocalOffset" type="range" min="-10" max="30" step="0.001" value="0"></div><div class="row nudge" role="group" aria-label="تنظیم دقیق هم‌ترازی"><button type="button" data-nudge="-0.05">‎−۵۰ ms</button><button type="button" data-nudge="-0.01">‎−۱۰ ms</button><button type="button" data-nudge="0.01">‎+۱۰ ms</button><button type="button" data-nudge="0.05">‎+۵۰ ms</button></div><p class="small muted">مقدار مثبت یعنی وکال دیرتر از شروع بیت پخش شود. با دکمه‌های بالا وکال را میلی‌ثانیه‌ای جلو و عقب ببر.</p></div>
+        <div class="group"><div class="row transport-row"><button id="studioPlay" class="primary" type="button" disabled>پخش هم‌زمان</button><button id="studioStop" type="button" disabled>توقف</button><button id="studioExport" type="button" disabled>خروجی میکس WAV</button></div><div id="studioStatus" class="status small muted" role="status" aria-live="polite"></div></div>
+      </section>
+      <section class="card controls">
+        <div class="group rec" id="recPanel" data-state="idle"><h2>۴. ضبط وکال روی بیت</h2>
+          <div class="rec-console">
+            <div class="rec-clock"><span id="recTime" class="num">00:00.0</span><span id="recPeakTxt" class="small muted num">پیک —</span></div>
+            <div class="led" id="recLed" role="img" aria-label="سطح ورودی میکروفون"><i id="recLevel"></i><b id="recHoldMark"></b><span class="led-scale" aria-hidden="true"><em style="inset-inline-start:0%">‎−60</em><em style="inset-inline-start:50%">‎−30</em><em style="inset-inline-start:80%">‎−12</em><em style="inset-inline-start:100%">0</em></span></div>
+          </div>
+          <div class="field"><label for="recDevice">میکروفون</label><div class="row"><select id="recDevice" class="grow"><option value="">ورودی پیش‌فرض دستگاه</option></select><button id="recRefresh" type="button">به‌روزرسانی</button></div><div id="recHint" class="small muted"></div><div id="recInfo" class="small muted"></div></div>
+          <div class="rec-opts"><label class="check"><input type="checkbox" id="recBeatOn" checked> پخش بیت هنگام ضبط</label><label class="sel">شمارش معکوس<select id="recCount"><option value="0">ندارد</option><option value="3" selected>۳ ثانیه</option><option value="5">۵ ثانیه</option></select></label></div>
+          <div class="ctl"><label for="recLat">جبران تأخیر ضبط</label><output id="recLatOut">0 ms</output><input id="recLat" type="range" min="-100" max="400" step="5" value="0"></div>
+          <p class="small muted">اگر وکالِ ضبط‌شده دیرتر از بیت می‌افتد این عدد را بیشتر کن. برای میکروفون USB روی گوشی معمولاً ۵۰ تا ۲۰۰ میلی‌ثانیه لازم است.</p>
+          <div class="row rec-actions"><button id="recordStart" class="rec-key" type="button" disabled><span class="rec-dot" aria-hidden="true"></span>شروع ضبط</button><button id="recordStop" type="button" disabled>پایان ضبط</button><button id="recTest" type="button">تست میکروفون</button></div>
+          <div id="recordMeta" class="small muted" role="status" aria-live="polite">ضبطی انجام نشده</div>
+          <button id="recSave" type="button" hidden>ذخیره‌ی ضبط خام (WAV ۲۴ بیت)</button>
+          <p class="small muted">با هدفون ضبط کن، ترجیحاً هدفونِ وصل به خود NT-USB، تا صدای بیت وارد میکروفون نشود. حذف اکو و نویزگیر خودکار دستگاه هنگام ضبط خاموش است.</p></div>
+        <div class="group"><h2>۵. آنالیز وکال</h2><button id="analyzeVocal" type="button" disabled>تحلیل وکال</button><div class="analysis-cards" id="vocalAnalysis"><div class="metric"><span>گام احتمالی</span><b>—</b></div><div class="metric"><span>محدوده صوتی</span><b>—</b></div><div class="metric"><span>تمپوی تخمینی</span><b>—</b></div><div class="metric"><span>پایداری زیر و بمی</span><b>—</b></div></div><p id="analysisNote" class="small muted">برای شروع، یک فایل وکال انتخاب کن.</p><div id="vocalReport" class="report" aria-live="polite"></div></div>
+        <div class="group"><h2>۶. آنالیز بیت</h2><button id="analyzeBeat" type="button" disabled>تحلیل بیت</button><p id="beatNote" class="small muted">لودنس، پیک، استریو، بیس، تمپو و گام بیت را بررسی می‌کند.</p><div id="beatReport" class="report" aria-live="polite"></div>
+          <button id="detectInstruments" type="button" disabled>تشخیص تقریبی سازها</button><p id="instNote" class="small muted">Kick، Bass، Snare، Clap، Hi-Hat و چند ساز تونال را با درصد اطمینان تخمین می‌زند.</p><div id="instReport" class="report" aria-live="polite"></div></div>
+        <div class="group"><h2>۷. تطبیق هوشمند (نسخه اولیه)</h2><button id="matchTracks" type="button" disabled>بررسی تطبیق بیت و وکال</button> <button id="applyGains" type="button" hidden>اعمال پیشنهاد ولوم</button><div id="matchReport" class="report small muted">پس از بارگذاری هر دو فایل، گزارش تطبیق اینجا نمایش داده می‌شود (گام، تمپو، تعادل ولوم، تداخل فرکانسی، استریو).</div></div>
+        <div class="group"><h2>۸. هماهنگ‌سازی تمپو و گام بیت</h2><p class="small muted">تمپو و گام بیت را به وکال نزدیک می‌کند (تغییر تمپو با WSOLA، تغییر گام با بازنمونه‌گیری). تشخیص تمپو و گام وکال تخمینی است؛ اعداد پیشنهادی را قبل از اعمال بررسی کن. برای کیفیت بهتر، تغییرها را کوچک نگه دار.</p>
+          <button id="syncSuggest" type="button" disabled>پیشنهاد هماهنگی</button>
+          <div class="ctl"><label for="syncBpm">تمپوی هدف بیت (BPM)</label><input id="syncBpm" type="number" min="40" max="240" step="0.1" inputmode="decimal"></div>
+          <div class="ctl"><label for="syncSemis">جابه‌جایی گام (نیم‌پرده، ‎−۶ تا ‎+۶)</label><input id="syncSemis" type="number" min="-6" max="6" step="1" value="0" inputmode="numeric"></div>
+          <div class="row btn-grid"><button id="syncApply" class="primary" type="button" disabled>اعمال روی بیت</button><button id="syncRestore" type="button" disabled>برگرداندن بیت اصلی</button></div>
+          <div id="syncStatus" class="status small muted" role="status" aria-live="polite"></div><div id="syncReport" class="report small"></div></div>
+        <div class="group"><h2>۹. میکس و مستر هوشمند</h2><p class="small muted">EQ و کمپرسور وکال، De-Esser، کاهش نویز، ریورب و دیلی هم‌تمپو از روی نتیجه‌ی آنالیز اعمال می‌شود. بیت‌های از قبل مسترشده دوباره فشرده نمی‌شوند.</p>
+          <div class="ctl"><label for="smartRev">ریورب وکال</label><output id="smartRevOut">14%</output><input id="smartRev" type="range" min="0" max="40" step="1" value="14"></div>
+          <div class="ctl"><label for="smartDly">دیلی هم‌تمپو</label><output id="smartDlyOut">8%</output><input id="smartDly" type="range" min="0" max="30" step="1" value="8"></div>
+          <button id="smartBuild" class="primary" type="button" disabled>تحلیل و ساخت آهنگ نهایی</button>
+          <div class="row btn-grid"><button id="smartPlayOrig" type="button" disabled>پخش میکس ساده</button><button id="smartPlayMix" type="button" disabled>پخش میکس هوشمند</button><button id="smartPlayVoc" type="button" disabled>پخش فقط وکال</button><button id="smartStop" type="button" disabled>توقف</button></div>
+          <div class="row btn-grid"><button id="smartWav" type="button" disabled>دانلود WAV</button><button id="smartMp3" type="button" disabled>دانلود MP3</button></div>
+          <div id="smartStatus" class="status small muted" role="status" aria-live="polite"></div><div id="smartReport" class="report small"></div></div>
+      </section>
+    </div>
+  </section>
+
+</main>
+
+
+<script src="./js/app.js" defer></script>
+<script src="./js/v16-workspace.js" defer></script>
+<script src="./js/beat-engine.js" defer></script>
+<script src="./js/recorder.js" defer></script>
+<script src="./js/vocal-analyzer.js" defer></script>
+<script src="./js/beat-sync.js" defer></script>
+<script src="./js/smart-mix.js" defer></script>
+
+</body>
+</html>

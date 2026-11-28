@@ -1,0 +1,8 @@
+{
+  "appId": "com.masteringstudio.app",
+  "appName": "Mastering Studio",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
