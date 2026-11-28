@@ -1,4 +1,4 @@
-name: Extract MAS STUDIO V16
+name: Extract MAS STUDIO V17
 
 on:
   workflow_dispatch:
@@ -14,25 +14,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract V16
+      - name: Extract V17
         run: |
           set -e
 
-          mkdir -p /tmp/mas-v16
+          mkdir -p /tmp/mas-v17
 
-          unzip -q MAS-STUDIO-v16.zip -d /tmp/mas-v16
+          unzip -q MAS-STUDIO-v17.zip -d /tmp/mas-v17
 
-          PROJECT="/tmp/mas-v16/Mas-Studio-v3"
+          PROJECT="/tmp/mas-v17/Mas-Studio-v3"
 
           test -f "$PROJECT/index.html"
-          test -f "$PROJECT/.github/workflows/android-apk.yml"
+          test -f "$PROJECT/package.json"
 
           rsync -a --exclude='.github' "$PROJECT/" ./
 
       - name: Verify
         run: |
           test -f index.html
-          echo "MAS STUDIO V16 extracted successfully"
+          test -f package.json
+          echo "MAS STUDIO V17 extracted successfully"
 
       - name: Commit Changes
         run: |
@@ -40,5 +41,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A
-          git commit -m "Install MAS STUDIO V16" || echo "No changes"
+          git commit -m "Install MAS STUDIO V17" || echo "No changes"
           git push
