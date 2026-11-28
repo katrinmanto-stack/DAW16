@@ -1,0 +1,44 @@
+name: Extract MAS STUDIO V16
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract V16
+        run: |
+          set -e
+
+          mkdir -p /tmp/mas-v16
+
+          unzip -q MAS-STUDIO-v16.zip -d /tmp/mas-v16
+
+          PROJECT="/tmp/mas-v16/Mas-Studio-v3"
+
+          test -f "$PROJECT/index.html"
+          test -f "$PROJECT/.github/workflows/android-apk.yml"
+
+          rsync -a --exclude='.github' "$PROJECT/" ./
+
+      - name: Verify
+        run: |
+          test -f index.html
+          echo "MAS STUDIO V16 extracted successfully"
+
+      - name: Commit Changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          git commit -m "Install MAS STUDIO V16" || echo "No changes"
+          git push
