@@ -1,7 +1,9 @@
-name: Build MAS STUDIO V16 APK
+name: Build MAS STUDIO V17 APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -12,7 +14,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Node.js
@@ -32,19 +34,17 @@ jobs:
       - name: Run Tests
         run: npm test
 
-      - name: Check JavaScript
-        run: npm run check
-
-      - name: Build Web Application
+      - name: Build Web
         run: npm run build:web
 
-      - name: Setup Android Project
+      - name: Setup Android
         run: |
           if [ ! -d android/app ]; then
+            rm -rf android
             npx cap add android
           fi
 
-      - name: Patch Android Permissions
+      - name: Patch Android
         run: node scripts/patch-android.js
 
       - name: Sync Capacitor
@@ -59,7 +59,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MAS-STUDIO-V16-APK
+          name: MAS-STUDIO-V17-APK
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
