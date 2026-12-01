@@ -1,59 +1,65 @@
-name: Extract MAS STUDIO V18.1
+name: Build MAS STUDIO V18.1 APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main, master]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  extract:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract V18.1
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run Tests
+        run: npm test
+
+      - name: Build Web
+        run: npm run build:web
+
+      - name: Setup Android
         run: |
-          set -e
-
-          mkdir -p /tmp/mas-v18
-
-          unzip -q MAS-STUDIO-v18.1-audio-fixes.zip -d /tmp/mas-v18
-
-          PROJECT="/tmp/mas-v18/Mas-Studio-v3"
-
-          test -f "$PROJECT/index.html"
-          test -f "$PROJECT/package.json"
-
-          rsync -a --delete \
-            --exclude='.git' \
-            --exclude='.github' \
-            "$PROJECT/" ./
-
-      - name: Verify Project
-        run: |
-          set -e
-
-          test -f index.html
-          test -f package.json
-          test -f scripts/patch-android.js
-
-          if [ -f css/v15.css ]; then
-            echo "ERROR: Old v15.css still exists"
-            exit 1
+          if [ ! -d android/app ]; then
+            rm -rf android
+            npx cap add android
           fi
 
-          echo "MAS STUDIO V18.1 extracted successfully"
+      - name: Patch Android
+        run: node scripts/patch-android.js
 
-      - name: Commit Changes
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Build APK
+        working-directory: android
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
-          git add -A
-
-          git commit -m "Install MAS STUDIO V18.1" || echo "No changes"
-
-          git push
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAS-STUDIO-V18.1-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
