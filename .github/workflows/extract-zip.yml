@@ -1,4 +1,4 @@
-name: Extract MAS STUDIO V17
+name: Extract MAS STUDIO V18.1
 
 on:
   workflow_dispatch:
@@ -14,15 +14,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract V17
+      - name: Extract V18.1
         run: |
           set -e
 
-          mkdir -p /tmp/mas-v17
+          mkdir -p /tmp/mas-v18
 
-          unzip -q MAS-STUDIO-v17.zip -d /tmp/mas-v17
+          unzip -q MAS-STUDIO-v18.1-audio-fixes.zip -d /tmp/mas-v18
 
-          PROJECT="/tmp/mas-v17/Mas-Studio-v3"
+          PROJECT="/tmp/mas-v18/Mas-Studio-v3"
 
           test -f "$PROJECT/index.html"
           test -f "$PROJECT/package.json"
@@ -33,7 +33,8 @@ jobs:
         run: |
           test -f index.html
           test -f package.json
-          echo "MAS STUDIO V17 extracted successfully"
+          test -f scripts/patch-android.js
+          echo "MAS STUDIO V18.1 extracted successfully"
 
       - name: Commit Changes
         run: |
@@ -41,5 +42,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A
-          git commit -m "Install MAS STUDIO V17" || echo "No changes"
+          git commit -m "Install MAS STUDIO V18.1" || echo "No changes"
           git push
