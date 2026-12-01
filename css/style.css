@@ -312,3 +312,12 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 28px; border-radius
 .sys-chips input:focus-visible + .sys-chip { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sys-banner { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 3px 4px 3px 12px; border-radius: 999px; background: var(--accent-soft); border: 1px solid rgba(63, 213, 196, .45); font-size: .82rem; }
 .sys-banner button { min-height: 30px; padding: 2px 12px; border-radius: 999px; font-size: .8rem; }
+
+/* Non-destructive source trimming controls for beat and vocal */
+.trim-box{display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg-2)}
+.trim-box>b{font-size:.9rem}
+.trim-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.trim-fields label{display:grid;gap:5px;font-size:.82rem;color:var(--ink-2)}
+.trim-fields input{width:100%;min-width:0;box-sizing:border-box;direction:ltr;text-align:left;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-variant-numeric:tabular-nums}
+.trim-box .row{display:flex;flex-wrap:wrap;gap:6px}
+.trim-box button{flex:1;min-width:115px;margin:0}

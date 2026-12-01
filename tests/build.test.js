@@ -45,7 +45,7 @@ test('fonts: without node_modules the build still succeeds with a harmless empty
 });
 test('www: runtime files (incl. fonts) are copied; node_modules and android are not', () => {
   const root = tmp();
-  for (const f of ['index.html', 'css/style.css', 'css/responsive.css', 'css/v15.css', 'css/v16.css', 'css/fonts.css', 'js/app.js', 'js/v16-workspace.js', 'js/beat-engine.js', 'js/recorder.js', 'js/vocal-analyzer.js', 'js/beat-sync.js', 'js/smart-mix.js', 'workers/sync-worker.js', 'workers/audio-worker.js', 'workers/studio-worker.js', 'css/fonts/a.woff2']) {
+  for (const f of ['index.html', 'css/style.css', 'css/responsive.css', 'css/theme.css', 'css/fonts.css', 'js/app.js', 'js/workspace.js', 'js/shell.js', 'js/knobs.js', 'js/studio-lanes.js', 'js/beat-engine.js', 'js/recorder.js', 'js/vocal-analyzer.js', 'js/beat-sync.js', 'js/smart-mix.js', 'workers/sync-worker.js', 'workers/audio-worker.js', 'workers/studio-worker.js', 'css/fonts/a.woff2']) {
     fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); fs.writeFileSync(path.join(root, f), 'x');
   }
   fs.mkdirSync(path.join(root, 'node_modules', 'foo'), { recursive: true }); fs.mkdirSync(path.join(root, 'android'), { recursive: true });

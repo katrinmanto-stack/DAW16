@@ -32,6 +32,7 @@ function syncOutputs() {
     const s = (id.startsWith('eq') && v > 0 ? '+' : '') + v.toFixed(DEC[id]) + UNITS[id];
     o.textContent = s.replace('-', '−');
   }
+  if (window.knobsRefresh) window.knobsRefresh();
 }
 function readParams() {
   const g = (id) => parseFloat($(id).value);
@@ -114,7 +115,8 @@ async function runMaster() {
     const r = await callWorker({ cmd: 'master', L: mL, R: mR, fs: S.fs, P }, [mL.buffer, mR.buffer], (p, t) => setStatus(t + '…', p));
     S.mL = r.L; S.mR = r.R; S.man = r.analysis; S.bufB = makeBuf(r.L, r.R);
     S.dirty = false; updateDirty(); renderAll();
-    setStatus('انجام شد در ' + (r.ms / 1000).toFixed(1) + ' ثانیه. حالا اصلی و مسترشده را با لودنس برابر مقایسه کن.', 1);
+    const warn = r.rest && r.rest.quiet ? ' هشدار: فایل تقریباً ساکت است و بلند نشد.' : r.rest && r.rest.gainCapped ? ' هشدار: هدف لودنس با سقف گین ۳۰ dB شدنی نبود؛ لودنس نهایی پایین‌تر از هدف است.' : '';
+    setStatus('انجام شد در ' + (r.ms / 1000).toFixed(1) + ' ثانیه. حالا اصلی و مسترشده را با لودنس برابر مقایسه کن.' + warn, 1);
     if (wasPlaying) { S.offset = pos; startPlay(); }
     $('saveBtn').disabled = false;
   } catch (e) { setStatus('پردازش ناموفق بود: ' + e.message, 0); }
@@ -197,8 +199,9 @@ function drawWave() {
     }
     g.globalAlpha = 1;
   };
-  if (S.man) paint(S.man.wave, cb, 0.85);
-  paint(S.an.wave, ca, S.man ? 0.95 : 0.95);
+  const gradW = g.createLinearGradient(0, 0, 0, h); gradW.addColorStop(0, cssv('--ember') || cb); gradW.addColorStop(0.5, cb); gradW.addColorStop(1, cssv('--ember') || cb);
+  if (S.man) paint(S.man.wave, gradW, 0.9);
+  paint(S.an.wave, ca, S.man ? 0.9 : 0.95);
   // خط سقف True Peak
   const ceil = S.P ? S.P.ceiling : -1, yc = mid - dbLin(ceil) * amp;
   g.setLineDash([4, 4]); g.strokeStyle = ink2; g.globalAlpha = 0.7; g.beginPath();
@@ -239,7 +242,13 @@ function drawSpec() {
   const tgt = normOctUI(S.refOct || TARGET_UI);
   line(OCT_UI, tgt, cssv('--target'), 1.8, [6, 4]);
   line(S.an.spec.fc, normThird(S.an.spec), cssv('--wave-a'), 2);
-  if (S.man) line(S.man.spec.fc, normThird(S.man.spec), cssv('--wave-b'), 2.4);
+  const mainSp = S.man ? S.man.spec : S.an.spec, mainDb = normThird(mainSp);
+  const gx = g.createLinearGradient(x0, 0, x1, 0);
+  gx.addColorStop(0, cssv('--red') || '#ff2d3f'); gx.addColorStop(0.5, cssv('--ember') || '#ff7a1f'); gx.addColorStop(1, cssv('--violet') || '#a35bff');
+  g.beginPath(); mainSp.fc.forEach((f, i) => { const x = fx(f), y = fy(mainDb[i]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+  g.lineTo(fx(mainSp.fc[mainSp.fc.length - 1]), y1); g.lineTo(fx(mainSp.fc[0]), y1); g.closePath();
+  g.save(); g.fillStyle = gx; g.globalAlpha = 0.34; g.fill(); g.restore();
+  g.save(); g.shadowColor = cssv('--red') || '#ff2d3f'; g.shadowBlur = 10; line(mainSp.fc, mainDb, gx, 2.6); g.restore();
   $('specNote').textContent = S.refOct ? 'منحنی زرد طیف آهنگ مرجع توست.' : 'منحنی هدف یک مرجع عمومی برای موسیقی پاپ و راک است و قانون نیست. ژانر و سلیقه‌ات مهم‌تر است.';
 }
 

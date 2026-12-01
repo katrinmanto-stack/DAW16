@@ -3,17 +3,35 @@
 const KEY_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
 const KEY_MINOR = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
-function toMono(a, b) { const n = a.length, o = new Float32Array(n); for (let i = 0; i < n; i++) o[i] = (a[i] + b[i]) * 0.5; return o; }
-function decimate(x, fs, target) { // میانگین‌گیری ساده برای کاهش نرخ نمونه (ضدالیاسینگ کافی برای تحلیل پیچ)
+function toMono(a, b) {
+  if (!(a instanceof Float32Array) || !(b instanceof Float32Array) || a.length !== b.length) throw new Error('کانال‌های صوتی برای تحلیل معتبر نیستند.');
+  const n = a.length, o = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = (a[i] + b[i]) * 0.5; if (!Number.isFinite(v)) throw new Error('نمونه صوتی غیرمعتبر در تحلیل وکال.'); o[i] = v; }
+  return o;
+}
+function decimate(x, fs, target) {
+  if (!Number.isFinite(fs) || fs < 4000 || fs > 192000) throw new Error('نرخ نمونه‌برداری برای تحلیل وکال معتبر نیست.');
   const k = Math.max(1, Math.floor(fs / target)); if (k === 1) return { x, fs };
-  const n = Math.floor(x.length / k), o = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < k; j++) s += x[i * k + j]; o[i] = s / k; }
+  // FIR پایین‌گذر پنجره‌دار قبل از Downsample؛ میانگین‌گیری ساده در نسخه قبل Aliasing را به‌قدر کافی مهار نمی‌کرد.
+  const taps = 63, mid = (taps - 1) / 2, cutoff = 0.45 / k, h = new Float64Array(taps); let hs = 0;
+  for (let j = 0; j < taps; j++) {
+    const n = j - mid, sinc = n === 0 ? 2 * cutoff : Math.sin(2 * Math.PI * cutoff * n) / (Math.PI * n);
+    const win = 0.42 - 0.5 * Math.cos(2 * Math.PI * j / (taps - 1)) + 0.08 * Math.cos(4 * Math.PI * j / (taps - 1));
+    h[j] = sinc * win; hs += h[j];
+  }
+  for (let j = 0; j < taps; j++) h[j] /= hs;
+  const nout = Math.ceil(x.length / k), o = new Float32Array(nout);
+  for (let i = 0; i < nout; i++) {
+    const center = i * k; let sum = 0;
+    for (let j = 0; j < taps; j++) { const ix = center + j - mid; if (ix >= 0 && ix < x.length) sum += x[ix] * h[j]; }
+    o[i] = sum;
+  }
   return { x: o, fs: fs / k };
 }
 /* YIN: تفاضل نرمال‌شده‌ی تجمعی؛ بر خلاف خودهمبستگی خام، سوگیری به لگ‌های کوچک ندارد */
 function yinFrame(x, a, win, fs, tmin, tmax, d) {
   let e = 0; for (let i = 0; i < win; i++) e += x[a + i] * x[a + i];
-  if (Math.sqrt(e / win) < 0.01) return null;
+  if (Math.sqrt(e / win) < 0.002) return null; // ورودی‌های کم‌سطح‌تر از -40 dBFS نیز قابل تحلیل‌اند
   for (let t = 1; t <= tmax; t++) { let s = 0; for (let i = 0; i < win; i++) { const v = x[a + i] - x[a + i + t]; s += v * v; } d[t] = s; }
   let run = 0; d[0] = 1;
   for (let t = 1; t <= tmax; t++) { run += d[t]; d[t] = run > 0 ? d[t] * t / run : 1; }
@@ -59,18 +77,33 @@ function estimateKey(hist) {
   }
   return { tonic: best.tonic, minor: best.minor, score: best.score, confidence: Math.max(0, Math.min(1, (best.score - second) * 4 + (best.score > 0.6 ? 0.2 : 0))) };
 }
+/* تشخیص تمپو: امتیاز شانه‌ای روی ۱ تا ۴ برابر طول ضرب با تأخیر کسری (دقت ≈۰٫۱ BPM) + پیشینه‌ی تمپو برای انتخاب اکتاو.
+   توجه: ابهام نصف/دوبرابر (مثلاً ۷۵ در برابر ۱۵۰) ذاتی است و فقط با پیشینه‌ی تمپو حل می‌شود؛ هرگز عددِ گردشده برنمی‌گرداند */
 function estimateBpm(L, R, fs) {
+  if (!Number.isFinite(fs) || fs < 4000 || fs > 192000 || !L || !R || L.length !== R.length) return { bpm: null, confidence: 0 };
   const x = toMono(L, R), step = Math.max(1, Math.floor(fs / 200)), env = [];
   for (let i = 0; i + step <= x.length; i += step) { let e = 0; for (let j = 0; j < step; j++) e += x[i + j] * x[i + j]; env.push(Math.sqrt(e / step)); }
-  const rate = fs / step, d = new Float32Array(env.length); let mean = 0;
-  for (let i = 1; i < env.length; i++) { d[i] = Math.max(0, env[i] - env[i - 1]); mean += d[i]; } mean /= d.length;
-  const score = (bpm) => { const lag = Math.round(rate * 60 / bpm); let c = 0; for (let i = lag; i < d.length; i++) c += (d[i] - mean) * (d[i - lag] - mean); return c / (d.length - lag); };
-  let best = -Infinity, bpm0 = 0; for (let b = 60; b <= 180; b += 0.5) { const s = score(b); if (s > best) { best = s; bpm0 = b; } }
-  if (best <= 0) return { bpm: null, confidence: 0 };
-  // تصمیم اکتاو: اگر نیمه/دوبرابر قوی‌تر یا هم‌اندازه است، به بازه‌ی رایج 80–160 نزدیک شو
-  let bpm = bpm0; const alt = bpm0 < 80 ? bpm0 * 2 : bpm0 > 160 ? bpm0 / 2 : null;
-  if (alt && alt >= 60 && alt <= 180 && score(alt) > best * 0.6) bpm = alt;
-  return { bpm: Math.round(bpm), confidence: Math.max(0, Math.min(1, best / (score(bpm0 * 0.75 > 60 ? bpm0 * 0.75 : bpm0 * 1.25) + best) )) };
+  const rate = fs / step, n = env.length, d = new Float32Array(n); let mean = 0;
+  for (let i = 1; i < n; i++) { d[i] = Math.max(0, env[i] - env[i - 1]); mean += d[i]; } mean /= Math.max(1, n - 1);
+  if (n < Math.ceil(rate * 1.5) || mean < 1e-6) return { bpm: null, confidence: 0 };
+  for (let i = 0; i < n; i++) d[i] -= mean;
+  let v0 = 0; for (let i = 0; i < n; i++) v0 += d[i] * d[i]; if (v0 <= 0) return { bpm: null, confidence: 0 };
+  const acAt = (lag) => { // fractional-lag autocorrelation (linear interpolation), normalised by variance
+    if (lag < 1 || lag >= n - 2) return 0; const li = Math.floor(lag), fr = lag - li; let c = 0;
+    for (let i = li + 1; i < n; i++) c += d[i] * (d[i - li] * (1 - fr) + d[i - li - 1] * fr);
+    return c / v0 * (n / (n - lag));
+  };
+  const comb = (bpm) => { const L1 = rate * 60 / bpm; let s = 0, w = 0; for (let m = 1; m <= 4; m++) { const lag = L1 * m; if (lag >= n * 0.5) break; const a = acAt(lag); s += a / m; w += 1 / m; } return w ? s / w : 0; };
+  const prior = (bpm) => Math.exp(-0.5 * Math.pow(Math.log2(bpm / 130) / 0.9, 2));
+  const sc = new Map(); let bestB = 0, best = -Infinity;
+  for (let b = 60; b <= 190; b += 0.5) { const s = comb(b) * prior(b); sc.set(b, s); if (s > best) { best = s; bestB = b; } }
+  if (!(best > 0)) return { bpm: null, confidence: 0 };
+  let rb = bestB, rs = best; // refine at 0.05 BPM around the best (raw score, no prior: prior is smooth)
+  for (let b = bestB - 0.6; b <= bestB + 0.6; b += 0.05) { const s = comb(b) * prior(b); if (s > rs) { rs = s; rb = b; } }
+  // confidence: peak vs median of coarse scores (how much the winner stands out)
+  const vals = [...sc.values()].sort((a, b) => a - b), med = vals[vals.length >> 1], top2 = (() => { let r = 0; for (const [b, s] of sc) if (Math.abs(b - bestB) > 3 && !(Math.abs(b - bestB * 2) < 3 || Math.abs(b - bestB / 2) < 3) && s > r) r = s; return r; })();
+  const confidence = Math.max(0, Math.min(1, (best - Math.max(med, top2 * 0.999)) / Math.max(best, 1e-12)));
+  return { bpm: Math.round(rb * 10) / 10, confidence };
 }
 
 /* ================= گزارش کامل وکال و بیت ================= */
@@ -111,7 +144,15 @@ function frameStats(M, fs) {
   for (let p = 0; p + win <= M.length; p += hop) { let e = 0, z = 0; for (let i = 0; i < win; i++) { const v = M[p + i]; e += v * v; if (i && (v >= 0) !== (M[p + i - 1] >= 0)) z++; } rms.push(dbp(e / win)); zhz.push(z / win * fs / 2); }
   return { rms, zhz, hopSec: hop / fs };
 }
-function clipRuns(L, R) { let runs = 0, run = 0, samples = 0; for (let i = 0; i < L.length; i++) { if (Math.abs(L[i]) >= 0.995 || Math.abs(R[i]) >= 0.995) { run++; samples++; } else { if (run >= 3) runs++; run = 0; } } if (run >= 3) runs++; return { runs, samples }; }
+/* کلیپ: نمونه‌ی ≥۰٫۹۹۵ یا «سقف تخت» (نمونه‌های متوالیِ یکسان نزدیک پیک فایل)؛ بنابراین کلیپی که با گین ۱- dBFS یا کمتر رخ داده هم دیده می‌شود */
+function clipRuns(L, R) {
+  const pk = peakOf(L, R), th = pk >= 0.2 ? pk * 0.98 : 2, FL = 2e-5; let runs = 0, run = 0, samples = 0;
+  const flat = (x, i) => (i > 0 && Math.abs(x[i] - x[i - 1]) <= FL) || (i + 1 < x.length && Math.abs(x[i] - x[i + 1]) <= FL);
+  const hit = (x, i) => { const a = Math.abs(x[i]); return a >= 0.995 || (a >= th && flat(x, i)); };
+  for (let i = 0; i < L.length; i++) { if (hit(L, i) || hit(R, i)) { run++; samples++; } else { if (run >= 3) runs++; run = 0; } }
+  if (run >= 3) runs++;
+  return { runs, samples };
+}
 function peakOf(L, R) { let p = 0; for (let i = 0; i < L.length; i++) { const a = Math.abs(L[i]), b = Math.abs(R[i]); if (a > p) p = a; if (b > p) p = b; } return p; }
 /* لودنس یکپارچه BS.1770 (K-weighting + گیت ۷۰- و ۱۰-) */
 function kCoeffs(fs) {
@@ -378,6 +419,8 @@ self.onmessage = (ev) => {
     if (m.cmd === 'vocal') {
       const pitch = analyzePitch(m.L, m.R, m.fs, rep), bpm = estimateBpm(m.L, m.R, m.fs);
       self.postMessage({ id, type: 'done', result: { pitch, bpm } });
+    } else if (m.cmd === 'lufs') {
+      self.postMessage({ id, type: 'done', result: { lufs: integratedLufs(m.L, m.R, m.fs) } });
     } else if (m.cmd === 'bpm') {
       self.postMessage({ id, type: 'done', result: { bpm: estimateBpm(m.L, m.R, m.fs) } });
     } else if (m.cmd === 'vocalReport') {

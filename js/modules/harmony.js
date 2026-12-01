@@ -36,11 +36,14 @@ function vSwitch(w) { vSetWhich(w); const pos = vPos(); vUpdateButtons(); if (V.
 function drawVocal() { drawPitch($('vpitch'), 'harm'); drawPitch($('tpitch'), 'tune'); }
 function drawPitch(cv, mode) { // mode: 'tune' نت‌های مجاز اتوتیون، 'harm' نت‌های گام و خط هم‌صداها
   if (!cv || cv.closest('.view').hidden) return;
-  const { g, w, h } = fitCanvas(cv), padL = 38, padR = 10, padT = 10, padB = 20, x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
+  const { g, w, h } = fitCanvas(cv), padL = 40, padR = 10, padT = 10, padB = 20, x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
   const grid = cssv('--grid'), ink2 = cssv('--ink-2');
   if (!V.info || !V.midi || V.info.lo === null) {
     g.fillStyle = ink2; g.font = '14px ' + cssv('--font-ui'); g.textAlign = 'center';
-    g.fillText(V.L ? 'بخش خوانده‌شده‌ای پیدا نشد' : (mode === 'tune' ? 'یک وکال بارگذاری کن تا مسیر پیچ و اثر اتوتیون اینجا نشان داده شود' : 'یک وکال بارگذاری کن تا مسیر پیچ اینجا نشان داده شود'), w / 2, h / 2); return;
+    let msg = V.L ? 'بخش خوانده‌شده‌ای پیدا نشد' : (mode === 'tune' ? 'یک وکال بارگذاری کن تا مسیر پیچ و اثر اتوتیون اینجا نشان داده شود' : 'یک وکال بارگذاری کن تا مسیر پیچ اینجا نشان داده شود');
+    if (g.measureText(msg).width > w - 24) msg = V.L ? 'بخش خوانده‌شده‌ای پیدا نشد' : 'یک وکال بارگذاری کن تا مسیر پیچ دیده شود'; // روی گوشی متن بلند بریده نشود
+    if (g.measureText(msg).width > w - 24) msg = 'یک وکال بارگذاری کن';
+    g.fillText(msg, w / 2, h / 2); return;
   }
   let lo = V.info.lo, hi = V.info.hi;
   for (const t of (mode === 'harm' ? V.tracks || [] : []).concat(V.tOut ? [V.tOut] : [])) for (let i = 0; i < t.length; i += 2) if (t[i] > 0) { if (t[i] < lo) lo = t[i]; if (t[i] > hi) hi = t[i]; }
@@ -49,12 +52,18 @@ function drawPitch(cv, mode) { // mode: 'tune' نت‌های مجاز اتوتی
   const key = vKey(); let al, off = 0, sh = 0;
   if (mode === 'tune') { al = currentAllowed(); off = tuneOffset(); sh = V.tOut ? V.tShift : 0; } // خروجی روی خط‌های جابه‌جاشده می‌نشیند
   else { al = new Array(24).fill(0); for (const q of QT_UI[key.minor ? 'min' : 'maj']) al[(q + key.tonic * 2) % 24] = 1; }
+  // کلیدهای پیانو کنار محور پیچ (مثل ادیتورهای نت)
+  { const kw = 30, BLACK = [1, 3, 6, 8, 10];
+    for (let m = Math.ceil(lo); m <= Math.floor(hi); m++) {
+      const pc = ((m % 12) + 12) % 12, yt = fy(m + 0.5), yb = fy(m - 0.5), black = BLACK.includes(pc);
+      g.fillStyle = black ? '#17171b' : '#e7e2dc'; g.fillRect(x0 - kw, yt + 0.5, black ? kw * 0.62 : kw, Math.max(1, yb - yt - 1));
+      if (pc === 0 && yb - yt >= 6) { g.fillStyle = '#6b6560'; g.font = '9px ' + cssv('--font-num'); g.textAlign = 'right'; g.fillText(noteName(m + sh), x0 - 3, Math.min(yb - 1.5, yt + 9)); }
+    } }
   g.font = '11px ' + cssv('--font-num'); g.textAlign = 'right'; g.lineWidth = 1;
   for (let k = Math.ceil(lo * 2); k <= hi * 2; k++) { // k: ربع‌پرده؛ خطوط فقط برای نت‌های مجاز اتوتیون
     if (!al[((k % 24) + 24) % 24]) continue;
     const m = k / 2 + off + sh, whole = k % 2 === 0, rel = (((k / 2 - key.tonic) % 12) + 12) % 12, y = Math.round(fy(m)) + 0.5;
     g.strokeStyle = grid; g.globalAlpha = whole ? (rel === 0 ? 1 : 0.55) : 0.4; g.setLineDash(whole ? [] : [3, 3]); g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
-    if (whole && hi - lo <= 40) { g.fillStyle = rel === 0 ? cssv('--ink') : ink2; g.fillText(noteName(k / 2 + sh), x0 - 5, y + 4); }
   }
   g.textAlign = 'center'; g.fillStyle = ink2; const step = dur > 600 ? 120 : dur > 240 ? 60 : dur > 90 ? 30 : dur > 40 ? 10 : 5;
   for (let t = 0; t <= dur; t += step) g.fillText(fmtT(t), clamp(fx(t), x0 + 8, x1 - 8), h - 5);
@@ -65,9 +74,10 @@ function drawPitch(cv, mode) { // mode: 'tune' نت‌های مجاز اتوتی
     g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
   };
   if (mode === 'harm' && V.tracks) V.tracks.forEach((t, i) => draw(t, true, cssv('--good'), 1.6, 0.9 - 0.1 * i, i % 2 ? [5, 3] : []));
-  draw(V.midi, true, cssv('--wave-a'), V.tOut ? 1.8 : 2.4, V.tOut ? 0.75 : 1);
-  if (V.tOut) draw(V.tOut, true, cssv('--wave-b'), 2.4, 1);
+  draw(V.midi, true, cssv('--ember') || cssv('--wave-a'), V.tOut ? 1.6 : 2.4, V.tOut ? 0.8 : 1);
+  if (V.tOut) { g.save(); g.lineCap = 'round'; g.shadowColor = cssv('--red') || '#ff2d3f'; g.shadowBlur = 8; draw(V.tOut, true, cssv('--wave-b'), 3.4, 1); g.restore(); }
   const x = fx(vPos()); g.strokeStyle = cssv('--ink'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
+  g.fillStyle = cssv('--red') || '#ff2d3f'; g.beginPath(); g.arc(x, y1, 3.4, 0, Math.PI * 2); g.fill();
 }
 
 /* ---------- خروجی ---------- */

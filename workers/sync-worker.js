@@ -30,6 +30,18 @@ function wsola(chs, fs, stretch, onp) {
   }
   return out.map((d) => new Float32Array(d.buffer, 0, outLen));
 }
+/* پایین‌گذر باترورث مرتبه ۸ (چهار بایکوآد) قبل از کوتاه‌کردن طول: بدون آن، محتوای بالای نیکویستِ جدید به‌صورت آلیاس برمی‌گردد.
+   fc نسبت به نرخ نمونه‌ی ورودی است (چرخه بر نمونه) */
+function antiAlias(x, fc) {
+  const w0 = 2 * Math.PI * fc, cw = Math.cos(w0), sw = Math.sin(w0);
+  for (let k = 1; k <= 4; k++) {
+    const Q = 1 / (2 * Math.cos(Math.PI * (2 * k - 1) / 16)), al = sw / (2 * Q), a0 = 1 + al;
+    const b0 = (1 - cw) / 2 / a0, b1 = (1 - cw) / a0, b2 = b0, a1 = -2 * cw / a0, a2 = (1 - al) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < x.length; i++) { const v = x[i], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = y; x[i] = y; }
+  }
+  return x;
+}
 function resample(x, r) { // r > 1: کوتاه‌تر و زیرتر (Catmull-Rom)
   const n = x.length, m = Math.floor((n - 1) / r), y = new Float32Array(m);
   for (let i = 0; i < m; i++) {
@@ -42,7 +54,7 @@ self.onmessage = (ev) => {
   try {
     const { chs, fs, speed, semis } = ev.data, p = Math.pow(2, semis / 12), st = p / speed; let o = chs;
     if (Math.abs(st - 1) > 1e-4) o = wsola(o, fs, st, (q) => self.postMessage({ type: 'progress', p: q * (semis ? 0.9 : 1) }));
-    if (semis) o = o.map((x) => resample(x, p));
+    if (semis) o = o.map((x) => resample(p > 1.0005 ? antiAlias(x, 0.46 / p) : x, p));
     self.postMessage({ type: 'done', chs: o }, o.map((c) => c.buffer));
   } catch (e) { self.postMessage({ type: 'error', message: String((e && e.message) || e) }); }
 };

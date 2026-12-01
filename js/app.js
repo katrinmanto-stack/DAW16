@@ -16,22 +16,40 @@ const ltr = (s) => '\u2066' + s + '\u2069';
 
 /* ---- Worker پردازش DSP (فایل جدا: workers/audio-worker.js) ---- */
 let worker = null, jobId = 0; const jobs = new Map();
+function settleWorkerJobs(error) {
+  for (const [id, job] of jobs) { jobs.delete(id); try { job.rej(error); } catch (_) { /* promise callback must not block cleanup */ } }
+}
+function invalidateWorker(instance, error) {
+  // رویداد دیررس Worker قدیمی نباید نمونه‌ی جدید را از کار بیندازد.
+  if (worker === instance) worker = null;
+  try { instance.terminate(); } catch (_) { /* already terminated */ }
+  settleWorkerJobs(error || new Error('ارتباط با موتور پردازش صوتی قطع شد.'));
+}
 function ensureWorker() {
   if (worker) return worker;
-  worker = new Worker('./workers/audio-worker.js');
-  worker.onmessage = (ev) => {
-    const m = ev.data, j = jobs.get(m.id); if (!j) return;
-    if (m.type === 'progress') { if (j.onp) j.onp(m.p, m.t); return; }
+  const instance = new Worker('./workers/audio-worker.js');
+  worker = instance;
+  instance.onmessage = (ev) => {
+    const m = ev && ev.data;
+    if (!m || !Number.isInteger(m.id)) return;
+    const j = jobs.get(m.id); if (!j) return;
+    if (m.type === 'progress') { if (j.onp) { try { j.onp(m.p, m.t); } catch (_) { /* UI progress callback is non-fatal */ } } return; }
     jobs.delete(m.id);
-    if (m.type === 'done') j.res(m.result); else j.rej(new Error(m.message));
+    if (m.type === 'done') j.res(m.result);
+    else if (m.type === 'error') j.rej(new Error(m.message || 'خطای پردازش صوتی'));
+    else j.rej(new Error('پاسخ نامعتبر از موتور پردازش صوتی دریافت شد.'));
   };
-  worker.onerror = (e) => { for (const j of jobs.values()) j.rej(new Error(e.message || 'خطای پردازش')); jobs.clear(); };
-  return worker;
+  const fail = (e) => invalidateWorker(instance, new Error((e && e.message) || 'خطای ارتباط با موتور پردازش صوتی'));
+  instance.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); fail(e); };
+  instance.onmessageerror = () => fail(new Error('پاسخ موتور پردازش صوتی قابل خواندن نیست.'));
+  return instance;
 }
 function callWorker(msg, transfer, onp) {
   return new Promise((res, rej) => {
-    const id = ++jobId; jobs.set(id, { res, rej, onp });
-    ensureWorker().postMessage(Object.assign({ id }, msg), transfer || []);
+    const id = ++jobId;
+    jobs.set(id, { res, rej, onp });
+    try { ensureWorker().postMessage(Object.assign({ id }, msg), transfer || []); }
+    catch (error) { jobs.delete(id); rej(error instanceof Error ? error : new Error(String(error))); }
   });
 }
 function setStatus(t, p) {
@@ -114,18 +132,21 @@ async function decodeFile(file) {
   const R = buf.numberOfChannels > 1 ? new Float32Array(buf.getChannelData(1)) : new Float32Array(L);
   return { L, R, fs: buf.sampleRate };
 }
+let fileLoadSequence = 0;
 async function loadFile(file) {
   if (!file) return;
+  const sequence = ++fileLoadSequence;
   stopPlay(); setStatus('در حال خواندن فایل…', 0.02);
   try {
     const d = await decodeFile(file);
+    if (sequence !== fileLoadSequence) return;
     if (d.L.length < d.fs * 2) { setStatus('فایل خیلی کوتاه است. حداقل دو ثانیه لازم است.'); return; }
     if (d.L.length > d.fs * 900) { setStatus('آهنگ بیشتر از ۱۵ دقیقه است. برای جلوگیری از پر شدن حافظه، فایل کوتاه‌تری را امتحان کن.', 0); return; }
     S.fs = d.fs; S.L = d.L; S.R = d.R; S.name = file.name; S.isExample = false;
-    await afterLoad();
-  } catch (e) { setStatus(e && e.message === 'big' ? 'فایل بزرگ‌تر از ۲۵۰ مگابایت است و خوانده نمی‌شود.' : 'این فایل خوانده نشد. یک WAV، MP3 یا FLAC دیگر را امتحان کن.', 0); }
+    await afterLoad(sequence);
+  } catch (e) { if (sequence === fileLoadSequence) setStatus(e && e.message === 'big' ? 'فایل بزرگ‌تر از ۲۵۰ مگابایت است و خوانده نمی‌شود.' : 'این فایل خوانده نشد. یک WAV، MP3 یا FLAC دیگر را امتحان کن.', 0); }
 }
-async function afterLoad() {
+async function afterLoad(sequence) {
   S.mL = S.mR = S.man = null; S.bufA = S.bufB = null; S.offset = 0;
   $('fileName').textContent = S.isExample ? 'آهنگ نمونه' : S.name;
   $('exampleTag').hidden = !S.isExample;
@@ -133,13 +154,16 @@ async function afterLoad() {
   $('playBtn').disabled = true; $('masterBtn').disabled = true; $('saveBtn').disabled = true;
   setStatus('در حال تحلیل آهنگ…', 0.05);
   const aL = S.L.slice(), aR = S.R.slice();
-  S.an = await callWorker({ cmd: 'analyze', L: aL, R: aR, fs: S.fs }, [aL.buffer, aR.buffer], (p, t) => setStatus(t + '…', p * 0.9));
+  const analysis = await callWorker({ cmd: 'analyze', L: aL, R: aR, fs: S.fs }, [aL.buffer, aR.buffer], (p, t) => { if (sequence == null || sequence === fileLoadSequence) setStatus(t + '…', p * 0.9); });
+  if (sequence != null && sequence !== fileLoadSequence) return;
+  S.an = analysis;
   S.bufA = makeBuf(S.L, S.R);
   // پیشنهاد EQ بر پایه هدف عمومی یا مرجع
   applyPreset(S.preset, true);
   setRestoreDefaults(); rpAutoApply();
   renderAll(); S.dirty = false; updateDirty();
   $('playBtn').disabled = false; $('masterBtn').disabled = false;
+  if (typeof window.MAS_onTrackReady === 'function') window.MAS_onTrackReady(); // مدیریت پروژه: تنظیمات ذخیره‌شده بعد از پریست و تنظیم خودکار اعمال می‌شود
   await runMaster();
 }
 function suggestEqLocal() {
@@ -211,6 +235,7 @@ function syncOutputs() {
     const s = (id.startsWith('eq') && v > 0 ? '+' : '') + v.toFixed(DEC[id]) + UNITS[id];
     o.textContent = s.replace('-', '−');
   }
+  if (window.knobsRefresh) window.knobsRefresh();
 }
 function readParams() {
   const g = (id) => parseFloat($(id).value);
@@ -293,7 +318,8 @@ async function runMaster() {
     const r = await callWorker({ cmd: 'master', L: mL, R: mR, fs: S.fs, P }, [mL.buffer, mR.buffer], (p, t) => setStatus(t + '…', p));
     S.mL = r.L; S.mR = r.R; S.man = r.analysis; S.bufB = makeBuf(r.L, r.R);
     S.dirty = false; updateDirty(); renderAll();
-    setStatus('انجام شد در ' + (r.ms / 1000).toFixed(1) + ' ثانیه. حالا اصلی و مسترشده را با لودنس برابر مقایسه کن.', 1);
+    const warn = r.rest && r.rest.quiet ? ' هشدار: فایل تقریباً ساکت است و بلند نشد.' : r.rest && r.rest.gainCapped ? ' هشدار: هدف لودنس با سقف گین ۳۰ dB شدنی نبود؛ لودنس نهایی پایین‌تر از هدف است.' : '';
+    setStatus('انجام شد در ' + (r.ms / 1000).toFixed(1) + ' ثانیه. حالا اصلی و مسترشده را با لودنس برابر مقایسه کن.' + warn, 1);
     if (wasPlaying) { S.offset = pos; startPlay(); }
     $('saveBtn').disabled = false;
   } catch (e) { setStatus('پردازش ناموفق بود: ' + e.message, 0); }
@@ -376,8 +402,9 @@ function drawWave() {
     }
     g.globalAlpha = 1;
   };
-  if (S.man) paint(S.man.wave, cb, 0.85);
-  paint(S.an.wave, ca, S.man ? 0.95 : 0.95);
+  const gradW = g.createLinearGradient(0, 0, 0, h); gradW.addColorStop(0, cssv('--ember') || cb); gradW.addColorStop(0.5, cb); gradW.addColorStop(1, cssv('--ember') || cb);
+  if (S.man) paint(S.man.wave, gradW, 0.9);
+  paint(S.an.wave, ca, S.man ? 0.9 : 0.95);
   // خط سقف True Peak
   const ceil = S.P ? S.P.ceiling : -1, yc = mid - dbLin(ceil) * amp;
   g.setLineDash([4, 4]); g.strokeStyle = ink2; g.globalAlpha = 0.7; g.beginPath();
@@ -418,7 +445,13 @@ function drawSpec() {
   const tgt = normOctUI(S.refOct || TARGET_UI);
   line(OCT_UI, tgt, cssv('--target'), 1.8, [6, 4]);
   line(S.an.spec.fc, normThird(S.an.spec), cssv('--wave-a'), 2);
-  if (S.man) line(S.man.spec.fc, normThird(S.man.spec), cssv('--wave-b'), 2.4);
+  const mainSp = S.man ? S.man.spec : S.an.spec, mainDb = normThird(mainSp);
+  const gx = g.createLinearGradient(x0, 0, x1, 0);
+  gx.addColorStop(0, cssv('--red') || '#ff2d3f'); gx.addColorStop(0.5, cssv('--ember') || '#ff7a1f'); gx.addColorStop(1, cssv('--violet') || '#a35bff');
+  g.beginPath(); mainSp.fc.forEach((f, i) => { const x = fx(f), y = fy(mainDb[i]); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+  g.lineTo(fx(mainSp.fc[mainSp.fc.length - 1]), y1); g.lineTo(fx(mainSp.fc[0]), y1); g.closePath();
+  g.save(); g.fillStyle = gx; g.globalAlpha = 0.34; g.fill(); g.restore();
+  g.save(); g.shadowColor = cssv('--red') || '#ff2d3f'; g.shadowBlur = 10; line(mainSp.fc, mainDb, gx, 2.6); g.restore();
   $('specNote').textContent = S.refOct ? 'منحنی زرد طیف آهنگ مرجع توست.' : 'منحنی هدف یک مرجع عمومی برای موسیقی پاپ و راک است و قانون نیست. ژانر و سلیقه‌ات مهم‌تر است.';
 }
 
@@ -917,21 +950,30 @@ function wireReport() {
 
 
 /* ===== navigation.js ===== */
-const VIEWS = ['master', 'tune', 'vocal', 'studio'], VIEW_ID = { master: 'Master', tune: 'Tune', vocal: 'Vocal', studio: 'Studio' };
+const VIEWS = ['home', 'master', 'tune', 'vocal', 'studio'], VIEW_ID = { home: 'Home', master: 'Master', tune: 'Tune', vocal: 'Vocal', studio: 'Studio' };
+const TITLES = { home: 'خانه', master: 'مسترینگ', tune: 'اتوتیون', vocal: 'هارمونی وکال', studio: 'استودیو' };
 const TAGLINES = {
+  home: 'مسترینگ هوشمند · اتوتیون · هارمونی وکال · استودیوی ضبط و میکس',
   master: 'اندازه‌گیری استاندارد BS.1770 · لیمیتر با True Peak · مقایسه با لودنس برابر',
   tune: 'اتوتیون با چند مدل · طبیعی، مدرن، رباتی، ایرانی · تغییر رنگ صدا',
   vocal: 'هم‌صداهای وکال از روی خود صدای تو · هماهنگ با گام آهنگ',
   studio: 'ضبط وکال روی بیت · تحلیل وکال · تطبیق اولیهٔ تمپو و گام'
 };
-function setView(v) {
+let curView = 'home';
+function setView(v, opts) {
+  opts = opts || {};
   for (const k of VIEWS) { const on = k === v; $('view' + VIEW_ID[k]).hidden = !on; $('tab' + VIEW_ID[k]).setAttribute('aria-selected', String(on)); }
+  document.body.dataset.view = v; $('screenTitle').textContent = TITLES[v];
   $('fileLine').hidden = v !== 'master';
   $('tagline').textContent = TAGLINES[v];
   vPause(); if (v !== 'master') pausePlay();
   if (v === 'tune' && V.which === 'B') vSetWhich(V.tL ? 'T' : 'A');
   vUpdateButtons();
-  requestAnimationFrame(() => { drawWave(); drawSpec(); drawLT(); drawVocal(); });
+  if (v !== curView && !opts.keepScroll) window.scrollTo(0, 0);
+  // دکمه‌ی برگشت اندروید: هر صفحه یک گام تاریخچه دارد تا «برگشت» اول به صفحه‌ی قبلی ببرد، نه از برنامه بیرون
+  if (!opts.fromPop) { try { if (v !== curView || opts.init) history[opts.init ? 'replaceState' : 'pushState']({ v: v }, '', '#' + v); } catch (e) { /* file:// */ } }
+  curView = v;
+  requestAnimationFrame(() => { drawWave(); drawSpec(); drawLT(); drawVocal(); window.dispatchEvent(new Event('mas:view')); });
 }
 function initTabs() {
   VIEWS.forEach((k, i) => {
@@ -943,6 +985,8 @@ function initTabs() {
       $('tab' + VIEW_ID[to]).focus(); setView(to); e.preventDefault();
     });
   });
+  window.addEventListener('popstate', (e) => { const v = e.state && VIEWS.includes(e.state.v) ? e.state.v : 'home'; setView(v, { fromPop: true }); });
+  setView('home', { init: true });
 }
 
 /* ---------- وضعیت استودیو هارمونی ---------- */
@@ -1319,11 +1363,14 @@ function vSwitch(w) { vSetWhich(w); const pos = vPos(); vUpdateButtons(); if (V.
 function drawVocal() { drawPitch($('vpitch'), 'harm'); drawPitch($('tpitch'), 'tune'); }
 function drawPitch(cv, mode) { // mode: 'tune' نت‌های مجاز اتوتیون، 'harm' نت‌های گام و خط هم‌صداها
   if (!cv || cv.closest('.view').hidden) return;
-  const { g, w, h } = fitCanvas(cv), padL = 38, padR = 10, padT = 10, padB = 20, x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
+  const { g, w, h } = fitCanvas(cv), padL = 40, padR = 10, padT = 10, padB = 20, x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
   const grid = cssv('--grid'), ink2 = cssv('--ink-2');
   if (!V.info || !V.midi || V.info.lo === null) {
     g.fillStyle = ink2; g.font = '14px ' + cssv('--font-ui'); g.textAlign = 'center';
-    g.fillText(V.L ? 'بخش خوانده‌شده‌ای پیدا نشد' : (mode === 'tune' ? 'یک وکال بارگذاری کن تا مسیر پیچ و اثر اتوتیون اینجا نشان داده شود' : 'یک وکال بارگذاری کن تا مسیر پیچ اینجا نشان داده شود'), w / 2, h / 2); return;
+    let msg = V.L ? 'بخش خوانده‌شده‌ای پیدا نشد' : (mode === 'tune' ? 'یک وکال بارگذاری کن تا مسیر پیچ و اثر اتوتیون اینجا نشان داده شود' : 'یک وکال بارگذاری کن تا مسیر پیچ اینجا نشان داده شود');
+    if (g.measureText(msg).width > w - 24) msg = V.L ? 'بخش خوانده‌شده‌ای پیدا نشد' : 'یک وکال بارگذاری کن تا مسیر پیچ دیده شود'; // روی گوشی متن بلند بریده نشود
+    if (g.measureText(msg).width > w - 24) msg = 'یک وکال بارگذاری کن';
+    g.fillText(msg, w / 2, h / 2); return;
   }
   let lo = V.info.lo, hi = V.info.hi;
   for (const t of (mode === 'harm' ? V.tracks || [] : []).concat(V.tOut ? [V.tOut] : [])) for (let i = 0; i < t.length; i += 2) if (t[i] > 0) { if (t[i] < lo) lo = t[i]; if (t[i] > hi) hi = t[i]; }
@@ -1332,12 +1379,18 @@ function drawPitch(cv, mode) { // mode: 'tune' نت‌های مجاز اتوتی
   const key = vKey(); let al, off = 0, sh = 0;
   if (mode === 'tune') { al = currentAllowed(); off = tuneOffset(); sh = V.tOut ? V.tShift : 0; } // خروجی روی خط‌های جابه‌جاشده می‌نشیند
   else { al = new Array(24).fill(0); for (const q of QT_UI[key.minor ? 'min' : 'maj']) al[(q + key.tonic * 2) % 24] = 1; }
+  // کلیدهای پیانو کنار محور پیچ (مثل ادیتورهای نت)
+  { const kw = 30, BLACK = [1, 3, 6, 8, 10];
+    for (let m = Math.ceil(lo); m <= Math.floor(hi); m++) {
+      const pc = ((m % 12) + 12) % 12, yt = fy(m + 0.5), yb = fy(m - 0.5), black = BLACK.includes(pc);
+      g.fillStyle = black ? '#17171b' : '#e7e2dc'; g.fillRect(x0 - kw, yt + 0.5, black ? kw * 0.62 : kw, Math.max(1, yb - yt - 1));
+      if (pc === 0 && yb - yt >= 6) { g.fillStyle = '#6b6560'; g.font = '9px ' + cssv('--font-num'); g.textAlign = 'right'; g.fillText(noteName(m + sh), x0 - 3, Math.min(yb - 1.5, yt + 9)); }
+    } }
   g.font = '11px ' + cssv('--font-num'); g.textAlign = 'right'; g.lineWidth = 1;
   for (let k = Math.ceil(lo * 2); k <= hi * 2; k++) { // k: ربع‌پرده؛ خطوط فقط برای نت‌های مجاز اتوتیون
     if (!al[((k % 24) + 24) % 24]) continue;
     const m = k / 2 + off + sh, whole = k % 2 === 0, rel = (((k / 2 - key.tonic) % 12) + 12) % 12, y = Math.round(fy(m)) + 0.5;
     g.strokeStyle = grid; g.globalAlpha = whole ? (rel === 0 ? 1 : 0.55) : 0.4; g.setLineDash(whole ? [] : [3, 3]); g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
-    if (whole && hi - lo <= 40) { g.fillStyle = rel === 0 ? cssv('--ink') : ink2; g.fillText(noteName(k / 2 + sh), x0 - 5, y + 4); }
   }
   g.textAlign = 'center'; g.fillStyle = ink2; const step = dur > 600 ? 120 : dur > 240 ? 60 : dur > 90 ? 30 : dur > 40 ? 10 : 5;
   for (let t = 0; t <= dur; t += step) g.fillText(fmtT(t), clamp(fx(t), x0 + 8, x1 - 8), h - 5);
@@ -1348,9 +1401,10 @@ function drawPitch(cv, mode) { // mode: 'tune' نت‌های مجاز اتوتی
     g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
   };
   if (mode === 'harm' && V.tracks) V.tracks.forEach((t, i) => draw(t, true, cssv('--good'), 1.6, 0.9 - 0.1 * i, i % 2 ? [5, 3] : []));
-  draw(V.midi, true, cssv('--wave-a'), V.tOut ? 1.8 : 2.4, V.tOut ? 0.75 : 1);
-  if (V.tOut) draw(V.tOut, true, cssv('--wave-b'), 2.4, 1);
+  draw(V.midi, true, cssv('--ember') || cssv('--wave-a'), V.tOut ? 1.6 : 2.4, V.tOut ? 0.8 : 1);
+  if (V.tOut) { g.save(); g.lineCap = 'round'; g.shadowColor = cssv('--red') || '#ff2d3f'; g.shadowBlur = 8; draw(V.tOut, true, cssv('--wave-b'), 3.4, 1); g.restore(); }
   const x = fx(vPos()); g.strokeStyle = cssv('--ink'); g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
+  g.fillStyle = cssv('--red') || '#ff2d3f'; g.beginPath(); g.arc(x, y1, 3.4, 0, Math.PI * 2); g.fill();
 }
 
 /* ---------- خروجی ---------- */
@@ -1612,11 +1666,19 @@ function start() {
 }
 // فِیدر: CSS خودش نمی‌داند مقدار لغزنده چقدر است؛ نسبت مقدار را در --pn می‌گذاریم تا مسیر پرشده تا دسته بیاید.
 function paintFader(el) { const mn = Number(el.min) || 0, mx = el.max === '' ? 100 : Number(el.max), v = (Number(el.value) - mn) / ((mx - mn) || 1); el.style.setProperty('--pn', String(Math.max(0, Math.min(1, v)))); }
-function paintFaders() { document.querySelectorAll('input[type="range"]').forEach(paintFader); }
+function paintFaders() { document.querySelectorAll('input[type="range"]').forEach(paintFader); if (window.knobsRefresh) window.knobsRefresh(); }
 document.addEventListener('input', (e) => { if (e.target && e.target.type === 'range') paintFader(e.target); }, true);
 document.addEventListener('click', () => setTimeout(paintFaders, 0), true); // پیش‌تنظیم‌ها و پیشنهادها مقدار را با کد عوض می‌کنند
 paintFaders();
 window.getSharedAudioContext = getCtx; // beat-engine از همین AudioContext استفاده می‌کند
 window.decodeToBuffer = decodeToBuffer;  // دیکد با نرخ واقعی فایل (برای استودیوی بیت و وکال)
+window.sendToMaster = (L, R, fs, name) => {  // استودیو ← مستر: میکس نهایی را (با کپی) به تب مستر می‌فرستد؛ همان مسیر «ارسال به مستر» وکال
+  if (!L || !R || !L.length || L.length !== R.length || !(fs > 0)) return false;
+  vPause(); stopPlay();
+  S.fs = fs; S.L = Float32Array.from(L); S.R = Float32Array.from(R); S.name = safeBase(name || 'mix') + '.wav'; S.isExample = false;
+  setView('master');
+  afterLoad().catch((e) => setStatus('خطا: ' + (e && e.message ? e.message : ''), 0));
+  return true;
+};
 window.deliverBlob = deliverBlob;        // ذخیره‌ی بومی در اندروید / دانلود در وب (برای استودیوی بیت و وکال)
 start();

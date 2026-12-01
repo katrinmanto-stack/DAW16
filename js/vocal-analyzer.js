@@ -4,22 +4,32 @@
   const $ = (id) => document.getElementById(id);
   const names = ['دو', 'دو♯', 'ر', 'ر♯', 'می', 'فا', 'فا♯', 'سل', 'سل♯', 'لا', 'لا♯', 'سی'];
   let worker = null, jobId = 0; const jobs = new Map();
+  function failWorker(instance, error) {
+    if (worker === instance) worker = null;
+    try { instance.terminate(); } catch (_) { /* already stopped */ }
+    for (const [id, job] of jobs) { jobs.delete(id); job.rej(error); }
+  }
   function ensureWorker() {
     if (worker) return worker;
-    worker = new Worker('./workers/studio-worker.js');
-    worker.onmessage = (ev) => {
-      const m = ev.data, j = jobs.get(m.id); if (!j) return;
-      if (m.type === 'progress') { if (j.onp) j.onp(m.p); return; }
-      jobs.delete(m.id); if (m.type === 'done') j.res(m.result); else j.rej(new Error(m.message));
+    const instance = new Worker('./workers/studio-worker.js'); worker = instance;
+    instance.onmessage = (ev) => {
+      const m = ev && ev.data; if (!m || !Number.isInteger(m.id)) return;
+      const j = jobs.get(m.id); if (!j) return;
+      if (m.type === 'progress') { if (j.onp) { try { j.onp(m.p); } catch (_) { /* non-fatal UI callback */ } } return; }
+      jobs.delete(m.id);
+      if (m.type === 'done') j.res(m.result); else j.rej(new Error(m.message || 'خطای تحلیل'));
     };
-    worker.onerror = (e) => { for (const j of jobs.values()) j.rej(new Error(e.message || 'خطای تحلیل')); jobs.clear(); worker = null; };
-    return worker;
+    const fail = (e) => failWorker(instance, new Error((e && e.message) || 'ارتباط با موتور تحلیل قطع شد.'));
+    instance.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); fail(e); };
+    instance.onmessageerror = () => fail(new Error('پاسخ موتور تحلیل قابل خواندن نیست.'));
+    return instance;
   }
   function run(cmd, buf, onp) { // کپی کانال‌ها منتقل می‌شود تا بافر اصلی پخش دست‌نخورده بماند
     return new Promise((res, rej) => {
       const a = new Float32Array(buf.getChannelData(0)), b = buf.numberOfChannels > 1 ? new Float32Array(buf.getChannelData(1)) : a.slice(), id = ++jobId;
       jobs.set(id, { res, rej, onp });
-      ensureWorker().postMessage({ id, cmd, L: a, R: b, fs: buf.sampleRate }, [a.buffer, b.buffer]);
+      try { ensureWorker().postMessage({ id, cmd, L: a, R: b, fs: buf.sampleRate }, [a.buffer, b.buffer]); }
+      catch (error) { jobs.delete(id); rej(error instanceof Error ? error : new Error(String(error))); }
     });
   }
   const midiName = (m) => names[((m % 12) + 12) % 12] + ' ' + (Math.floor(m / 12) - 1);
@@ -111,7 +121,7 @@
     finally { busy = false; $('analyzeBeat').disabled = false; }
   });
   $('analyzeVocal').addEventListener('click', async () => { const r = await analyze(); if (r) window.__lastVocalAnalysis = r; });
-  window.StudioAnalysis = { vocal: (b) => run('vocal', b), vocalReport: (b) => run('vocalReport', b), beatReport: (b) => run('beatReport', b) };
+  window.StudioAnalysis = { vocal: (b) => run('vocal', b), vocalReport: (b) => run('vocalReport', b), beatReport: (b) => run('beatReport', b), lufs: (b) => run('lufs', b).then((r) => r.lufs) };
   function runMix(vocal, beat, gains, onp) {
     return new Promise((res, rej) => {
       const cp = (b) => { const a = new Float32Array(b.getChannelData(0)); return [a, b.numberOfChannels > 1 ? new Float32Array(b.getChannelData(1)) : a.slice()]; };

@@ -11,7 +11,7 @@
     const p = { hpf: sp.rumble > 0.03 ? 100 : 80, mud: sp.mud > 0.35 ? -2.5 : 0, pres: sp.db.pres - sp.db.mud < -12 ? 2.5 : 0.8, air: sp.db.air - sp.db.pres < -30 ? 0 : 1.5, ess: sib > -3 ? 6 : sib > -6 ? 3 : 0 };
     p.comp = m.dr > 24 ? { thr: -24, ratio: 3.5 } : m.dr >= 8 ? { thr: -20, ratio: 2 } : null;
     p.nr = m.snr < 25 ? { thr: Math.min(m.noiseDb + 8, -45), red: m.snr < 15 ? 10 : 6 } : null;
-    p.target = bm.lufs + 20 * Math.log10(Math.max(0.05, bg)) + 1; p.bpm = bm.bpm || null;
+    p.target = bm.lufs + 20 * Math.log10(Math.max(0.05, bg)) + 1.5; /* LUFS وکال؛ همان هدف +1.5 LU در mixReport */ p.bpm = bm.bpm || null;
     N.push('EQ وکال: فیلتر بالاگذر ' + p.hpf + ' هرتز' + (p.mud ? '، کاهش ' + Math.abs(p.mud) + ' dB در ۳۰۰ هرتز' : '') + '، حضور ' + (p.pres > 0 ? '+' : '') + p.pres + ' dB در ۳٫۵ کیلوهرتز' + (p.air ? '، هوا +' + p.air + ' dB' : ''));
     N.push(p.ess ? 'De-Esser روی ۶ کیلوهرتز به بالا (نسبت ' + p.ess + ':۱)' : 'De-Esser لازم نبود.');
     N.push(p.comp ? 'کمپرسور وکال ' + p.comp.ratio + ':۱' : 'وکال از قبل فشرده است؛ کمپرسور اضافه نشد.');
@@ -33,10 +33,29 @@
     }
     return out;
   }
-  function impulse(ctx, sec) { const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) { const t = i / n; d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 3.5) * (t < 0.01 ? t / 0.01 : 1); } } return b; }
+  function impulse(ctx, sec) { let seed = 20240611; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; /* بذر ثابت: رندر تکرارپذیر */
+    const n = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) { const t = i / n; d[i] = (rnd() * 2 - 1) * Math.pow(1 - t, 3.5) * (t < 0.01 ? t / 0.01 : 1); } } return b; }
   function activeRms(buf) { const d = buf.getChannelData(0), w = Math.round(buf.sampleRate * 0.05); let s = 0, k = 0; for (let i = 0; i + w <= d.length; i += w) { let e = 0; for (let j = i; j < i + w; j++) e += d[j] * d[j]; e /= w; if (e > 1e-5) { s += e; k++; } } return k ? 10 * Math.log10(s / k) : -60; }
   function guard(buf) { let pk = 0; const ch = []; for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); ch.push(d); for (let i = 0; i < d.length; i++) { const a = d[i] < 0 ? -d[i] : d[i]; if (a > pk) pk = a; } } if (pk > CEIL) { const g = CEIL / pk; ch.forEach((d) => { for (let i = 0; i < d.length; i++) d[i] *= g; }); return 20 * Math.log10(g); } return 0; }
 
+  /* DynamicsCompressorNode به‌طور خودکار Makeup Gain اعمال می‌کند و قابل خاموش‌کردن نیست. برای De-Esser که فقط روی باند بالا است،
+     این گین باند بالا را بلند می‌کرد. اینجا مقدارش روی خودِ دستگاه/مرورگر اندازه‌گیری می‌شود (سینوس -70 dBFS، بسیار زیر آستانه) و خنثی می‌شود. */
+  const mkCache = new Map();
+  async function compMakeup(rate, thr, ratio, knee, atk, rel) {
+    const key = [rate, thr, ratio, knee, atk, rel].join('|'); if (mkCache.has(key)) return mkCache.get(key);
+    let mk = 0;
+    try {
+      const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, n = Math.ceil(rate * 0.8), c = new O(1, n, rate), b = c.createBuffer(1, n, rate), d = b.getChannelData(0), amp = dB(-70);
+      for (let i = 0; i < n; i++) d[i] = amp * Math.sin(2 * Math.PI * 1000 * i / rate);
+      const s = c.createBufferSource(), k = c.createDynamicsCompressor();
+      k.threshold.value = thr; k.ratio.value = ratio; k.knee.value = knee; k.attack.value = atk; k.release.value = rel;
+      s.buffer = b; s.connect(k); k.connect(c.destination); s.start(0);
+      const r = (await c.startRendering()).getChannelData(0); let e = 0, e0 = 0;
+      for (let i = Math.floor(n * 0.5); i < n; i++) { e += r[i] * r[i]; e0 += d[i] * d[i]; }
+      const v = 10 * Math.log10((e + 1e-30) / (e0 + 1e-30)); mk = isFinite(v) ? clamp(v, 0, 30) : 0;
+    } catch (_) { mk = 0; }
+    mkCache.set(key, mk); return mk;
+  }
   async function render(vBuf, bBuf, o) { // o.p == null: میکس ساده
     const O = window.OfflineAudioContext || window.webkitOfflineAudioContext, rate = o.rate || (bBuf || vBuf).sampleRate, bs = o.off < 0 ? -o.off : 0, vs = o.off > 0 ? o.off : 0;
     const dur = o.dur != null ? o.dur : Math.max(bBuf ? bs + bBuf.duration : 0, vBuf ? vs + vBuf.duration : 0) + (o.tail || 0), ctx = new O(2, Math.ceil(dur * rate), rate);
@@ -52,7 +71,8 @@
       if (p.ess) { // De-Esser: تقسیم باند LR4 در ۶ کیلوهرتز، فشرده‌سازی فقط باند بالا
         const lo1 = bq('lowpass', 6000, 0.707), lo2 = bq('lowpass', 6000, 0.707), hi1 = bq('highpass', 6000, 0.707), hi2 = bq('highpass', 6000, 0.707), dc = ctx.createDynamicsCompressor(), sum = ctx.createGain(), lat = ctx.createDelay(0.05);
         dc.threshold.value = p.ess > 4 ? -32 : -28; dc.ratio.value = p.ess; dc.knee.value = 3; dc.attack.value = 0.001; dc.release.value = 0.06;
-        n.connect(lo1); lo1.connect(lo2); lat.delayTime.value = Math.round(0.006 * rate) / rate; lo2.connect(lat); lat.connect(sum); n.connect(hi1); hi1.connect(hi2); hi2.connect(dc); dc.connect(sum); n = sum;
+        const mkDb = await compMakeup(rate, dc.threshold.value, dc.ratio.value, dc.knee.value, dc.attack.value, dc.release.value), mkG = gain(dB(-mkDb));
+        n.connect(lo1); lo1.connect(lo2); lat.delayTime.value = Math.round(0.006 * rate) / rate; lo2.connect(lat); lat.connect(sum); n.connect(hi1); hi1.connect(hi2); hi2.connect(dc); dc.connect(mkG); mkG.connect(sum); n = sum;
       }
       if (p.comp) { const c = ctx.createDynamicsCompressor(); c.threshold.value = p.comp.thr; c.ratio.value = p.comp.ratio; c.knee.value = 6; c.attack.value = 0.012; c.release.value = 0.18; add(c); }
     }
@@ -89,7 +109,8 @@
         const [name, cand] = variants[k], d = await render(vIn, null, { p: cand, vg: 1, off: 0, rev: 0, dly: 0 });
         if (k === variants.length - 1 || healthy(d, rawDb)) { pv = cand; dry = d; if (k) warn.push('هشدار: ' + variants[k][0] + ' روی این دستگاه خروجی خراب/ساکت می‌داد و کنار گذاشته شد.'); break; }
       }
-      p.vg = clamp(p.target - activeRms(dry), -12, 12); notes.push('سطح وکال نسبت به بیت ' + (p.vg > 0 ? '+' : '') + p.vg.toFixed(1) + ' dB تنظیم شد.');
+      const dryLufs = SA.lufs ? await SA.lufs(dry).catch(() => null) : null; // هم‌واحد با لودنس بیت (BS.1770، استریو)
+      p.vg = clamp(p.target - (dryLufs != null && dryLufs > -69 ? dryLufs : activeRms(dry) + 3), -12, 12); notes.push('سطح وکال نسبت به بیت ' + (p.vg > 0 ? '+' : '') + p.vg.toFixed(1) + ' dB تنظیم شد.');
       const dt = p.bpm ? 60 / p.bpm * 0.75 : 0.375; let rev = Number($('smartRev').value) / 100, dly = Number($('smartDly').value) / 100;
       status('رندر میکس ساده…'); const plain = await render(vocal, beat, { p: null, bg, vg: vs, off, rev: 0, dly: 0 });
       // ۲) میکس هوشمند: بیت و وکال جدا رندر می‌شوند و در جاوااسکریپت جمع می‌شوند تا بتوانیم وجود وکال را اندازه بگیریم
@@ -104,7 +125,7 @@
       notes.push('تشخیص — وکال: ' + fmtBuf(vocal)); notes.push('تشخیص — بیت: ' + fmtBuf(beat));
       notes.push('تشخیص — در میکس: RMS وکال ' + dbTxt(vR) + ' dBFS، بیت ' + dbTxt(bR) + ' dBFS' + (vR <= -59 && rawDb != null && vgLin >= 0.02 ? ' ← وکال در میکس ساکت است!' : '') + '.');
       last = { plain, smart, cfg: { vIn, pv, lat, vgLin, off, rev, dly, dt, dur, rate, gLin: g2 < 0 ? dB(g2) : 1 } }; showNotes(notes);
-      ['smartPlayOrig', 'smartPlayMix', 'smartPlayVoc', 'smartWav', 'smartMp3'].forEach((id) => { $(id).disabled = false; });
+      ['smartPlayOrig', 'smartPlayMix', 'smartPlayVoc', 'smartWav', 'smartMp3', 'smartToMaster'].forEach((id) => { $(id).disabled = false; });
       status('آماده است. با دو دکمه‌ی پخش، قبل و بعد را مقایسه کن (ممکن است سطح دو نسخه اندکی فرق کند).');
     } catch (e) { status('ساخت میکس انجام نشد: ' + e.message); }
     finally { busy = false; $('smartBuild').disabled = false; }
@@ -147,8 +168,13 @@
   $('smartBuild').addEventListener('click', build);
   $('smartPlayOrig').addEventListener('click', () => abPlay('plain')); $('smartPlayMix').addEventListener('click', () => abPlay('smart')); $('smartPlayVoc').addEventListener('click', soloVocal); $('smartStop').addEventListener('click', abStop);
   $('smartWav').addEventListener('click', async () => { if (!last) return; try { await save(window.BeatStudio.wavBlob(last.smart, 1), 'smart-mix.wav'); status('WAV آماده شد.'); } catch (e) { status('ذخیره‌ی WAV انجام نشد: ' + e.message); } });
+  $('smartToMaster').addEventListener('click', () => {
+    if (!last || busy) return; abStop();
+    const b = last.smart, L = b.getChannelData(0), R = b.numberOfChannels > 1 ? b.getChannelData(1) : L;
+    if (typeof window.sendToMaster === 'function' && window.sendToMaster(L, R, b.sampleRate, 'smart-mix')) status('میکس به تب مستر فرستاده شد.'); else status('ارسال به مستر انجام نشد.');
+  });
   $('smartMp3').addEventListener('click', async () => { if (!last || busy) return; busy = true; try { await save(await mp3Blob(last.smart, 192), 'smart-mix.mp3'); status('MP3 (۱۹۲kbps) آماده شد.'); } catch (e) { status('خروجی MP3 انجام نشد: ' + e.message); } finally { busy = false; } });
   [['smartRev', 'smartRevOut'], ['smartDly', 'smartDlyOut']].forEach(([i, o]) => $(i).addEventListener('input', () => { $(o).textContent = $(i).value + '%'; }));
-  const reset = () => { abStop(); last = null; ['smartPlayOrig', 'smartPlayMix', 'smartPlayVoc', 'smartWav', 'smartMp3'].forEach((b) => { $(b).disabled = true; }); };
+  const reset = () => { abStop(); last = null; ['smartPlayOrig', 'smartPlayMix', 'smartPlayVoc', 'smartWav', 'smartMp3', 'smartToMaster'].forEach((b) => { $(b).disabled = true; }); };
   ['beatFile', 'vocalFile'].forEach((id) => $(id).addEventListener('change', reset)); window.addEventListener('studio:beat-changed', reset);
 })();

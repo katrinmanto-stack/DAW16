@@ -40,11 +40,19 @@ function start() {
 }
 // فِیدر: CSS خودش نمی‌داند مقدار لغزنده چقدر است؛ نسبت مقدار را در --pn می‌گذاریم تا مسیر پرشده تا دسته بیاید.
 function paintFader(el) { const mn = Number(el.min) || 0, mx = el.max === '' ? 100 : Number(el.max), v = (Number(el.value) - mn) / ((mx - mn) || 1); el.style.setProperty('--pn', String(Math.max(0, Math.min(1, v)))); }
-function paintFaders() { document.querySelectorAll('input[type="range"]').forEach(paintFader); }
+function paintFaders() { document.querySelectorAll('input[type="range"]').forEach(paintFader); if (window.knobsRefresh) window.knobsRefresh(); }
 document.addEventListener('input', (e) => { if (e.target && e.target.type === 'range') paintFader(e.target); }, true);
 document.addEventListener('click', () => setTimeout(paintFaders, 0), true); // پیش‌تنظیم‌ها و پیشنهادها مقدار را با کد عوض می‌کنند
 paintFaders();
 window.getSharedAudioContext = getCtx; // beat-engine از همین AudioContext استفاده می‌کند
 window.decodeToBuffer = decodeToBuffer;  // دیکد با نرخ واقعی فایل (برای استودیوی بیت و وکال)
+window.sendToMaster = (L, R, fs, name) => {  // استودیو ← مستر: میکس نهایی را (با کپی) به تب مستر می‌فرستد؛ همان مسیر «ارسال به مستر» وکال
+  if (!L || !R || !L.length || L.length !== R.length || !(fs > 0)) return false;
+  vPause(); stopPlay();
+  S.fs = fs; S.L = Float32Array.from(L); S.R = Float32Array.from(R); S.name = safeBase(name || 'mix') + '.wav'; S.isExample = false;
+  setView('master');
+  afterLoad().catch((e) => setStatus('خطا: ' + (e && e.message ? e.message : ''), 0));
+  return true;
+};
 window.deliverBlob = deliverBlob;        // ذخیره‌ی بومی در اندروید / دانلود در وب (برای استودیوی بیت و وکال)
 start();

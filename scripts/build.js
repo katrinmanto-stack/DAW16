@@ -70,7 +70,7 @@ function buildWww(root) {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
   };
-  ['index.html', 'css/style.css', 'css/responsive.css', 'css/v15.css', 'css/v16.css', 'css/fonts.css', 'js/app.js', 'js/v16-workspace.js', 'js/beat-engine.js', 'js/recorder.js', 'js/vocal-analyzer.js', 'js/beat-sync.js', 'js/smart-mix.js',
+  ['index.html', 'css/style.css', 'css/responsive.css', 'css/theme.css', 'css/fonts.css', 'js/app.js', 'js/workspace.js', 'js/shell.js', 'js/knobs.js', 'js/studio-lanes.js', 'js/beat-engine.js', 'js/recorder.js', 'js/vocal-analyzer.js', 'js/beat-sync.js', 'js/smart-mix.js',
    'workers/sync-worker.js', 'workers/audio-worker.js', 'workers/studio-worker.js'].forEach(copy);
   const fd = path.join(root, 'css', 'fonts');
   if (fs.existsSync(fd)) fs.readdirSync(fd).forEach((n) => copy('css/fonts/' + n));

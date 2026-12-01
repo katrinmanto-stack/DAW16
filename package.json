@@ -1,12 +1,12 @@
 {
   "name": "mastering-studio",
-  "version": "16.0.0",
+  "version": "18.1.0",
   "private": true,
   "description": "Persian-language audio mastering, vocal tuning, harmony, recording and project workspace",
   "scripts": {
     "build": "node scripts/build.js",
     "build:web": "node scripts/build.js --web",
-    "check": "npm run build && node --check js/app.js && node --check js/beat-engine.js && node --check js/vocal-analyzer.js && node --check js/beat-sync.js && node --check js/smart-mix.js && node --check workers/sync-worker.js && node --check workers/audio-worker.js && node --check workers/studio-worker.js",
+    "check": "npm run build && node --check js/app.js && node --check js/workspace.js && node --check js/shell.js && node --check js/knobs.js && node --check js/studio-lanes.js && node --check js/beat-engine.js && node --check js/vocal-analyzer.js && node --check js/beat-sync.js && node --check js/smart-mix.js && node --check workers/sync-worker.js && node --check workers/audio-worker.js && node --check workers/studio-worker.js",
     "test": "node --test tests/*.test.js",
     "sync:android": "npm run build:web && npx cap sync android",
     "patch:android": "node scripts/patch-android.js"

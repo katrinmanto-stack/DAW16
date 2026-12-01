@@ -4,6 +4,17 @@ const TWO_PI = Math.PI * 2;
 const dbToLin = (db) => Math.pow(10, db / 20);
 const linToDb = (x) => 20 * Math.log10(Math.max(x, 1e-12));
 
+/* ورودی مشترک تمام مسیرهای DSP: جلوگیری از ورود کانال‌های ناسازگار، نرخ نامعتبر و NaN/Infinity */
+function validateAudioInput(L, R, fs, label = 'audio') {
+  if (!(L instanceof Float32Array) || !(R instanceof Float32Array)) throw new TypeError(label + ': کانال‌ها باید Float32Array باشند.');
+  if (!L.length || L.length !== R.length) throw new RangeError(label + ': طول کانال‌های چپ و راست باید برابر و غیرصفر باشد.');
+  if (!Number.isFinite(fs) || fs < 8000 || fs > 96000) throw new RangeError(label + ': نرخ نمونه‌برداری باید بین ۸ تا ۹۶ کیلوهرتز باشد.');
+  for (let i = 0; i < L.length; i++) {
+    if (!Number.isFinite(L[i]) || !Number.isFinite(R[i])) throw new TypeError(label + ': نمونه غیرمعتبر در موقعیت ' + i + '.');
+  }
+  return L.length;
+}
+
 /* ---------- بای‌کوآد (فیلتر مرتبه دوم) با حالت داخلی ---------- */
 class Biq {
   constructor(c) { this.b0 = c.b0; this.b1 = c.b1; this.b2 = c.b2; this.a1 = c.a1; this.a2 = c.a2; this.x1 = 0; this.x2 = 0; this.y1 = 0; this.y2 = 0; }
@@ -117,6 +128,8 @@ function measureLoudness(L, R, fs) {
 const TP_T = 16, TP_BETA = 5;
 /* تعداد پاس‌های اصلاحی بعد از لیمیتر (۰ = خاموش؛ فقط برای تست مقایسه‌ای) */
 const TP_GUARD_PASSES = 3;
+/* مترهای مختلف (libebur128، ffmpeg، scipy) پیک واقعیِ مواد بسیار لیمیت‌شده را تا ≈۰٫۶ dB بالاتر از پیک نمونه‌ای می‌خوانند (ffmpeg و بازسازی ایده‌آل)؛ این حاشیه همه‌ی آن‌ها را زیر سقف نگه می‌دارد */
+const TP_MARGIN_DB = 0.6, MASTER_MAX_GAIN_DB = 30;
 function bessI0(x) { let s = 1, t = 1; for (let k = 1; k < 60; k++) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; if (t < 1e-14 * s) break; } return s; }
 function tpKernel(frac) {
   const H = TP_T / 2, h = new Float64Array(TP_T), i0b = bessI0(TP_BETA); let s = 0;
@@ -489,7 +502,7 @@ function masterRender(srcL, srcR, fs, P, progress) {
   if (P.declip || P.bright > 0.01 || P.harsh > 0.01 || P.denoise > 0.01) rest = restore(L, R, fs, P);
   pr(0.1, 'EQ و دینامیک');
   applyPre(L, R, fs, P);
-  const ceilDb = P.ceiling, rel = P.release, ceil = dbToLin(ceilDb), ceilF = Math.fround(ceil);
+  const ceilDb = P.ceiling - TP_MARGIN_DB, rel = P.release, ceil = dbToLin(ceilDb), ceilF = Math.fround(ceil);
   const env = new Float32Array(N); peakEnv(L, R, true, env); // پیک واقعی با گین خطی مقیاس می‌شود
   const sm = new Float32Array(N);
   const trial = (gdb) => {
@@ -505,7 +518,12 @@ function masterRender(srcL, srcR, fs, P, progress) {
     }
     return km.finish().integrated;
   };
-  let g = P.target - measureLoudness(L, R, fs).integrated, bestG = g, bestL = -70, prev = null;
+  // سقف گین: روی فایل تقریباً ساکت/نویز، هدف لودنس با ده‌ها dB تقویت نویز «رسیده» نمی‌شود
+  const m0 = measureLoudness(L, R, fs).integrated, quiet = m0 <= -69.9;
+  const g0 = quiet ? 0 : P.target - m0, gMax = quiet ? 0 : Math.min(MASTER_MAX_GAIN_DB, g0 + 12), gMin = -60;
+  const clampG = (v) => Math.max(gMin, Math.min(gMax, v));
+  let g = clampG(g0), bestG = g, bestL = -70, prev = null;
+  if (quiet) rest.quiet = true;
   for (let it = 0; it < 6; it++) {
     pr(0.2 + it * 0.12, 'تنظیم لودنس و لیمیتر');
     const lufs = trial(g); bestG = g; bestL = lufs;
@@ -516,7 +534,9 @@ function masterRender(srcL, srcR, fs, P, progress) {
     let slope = 0.7;
     if (prev && Math.abs(g - prev.g) > 1e-6) slope = Math.max(0.15, Math.min(1.2, (lufs - prev.l) / (g - prev.g)));
     prev = { g, l: lufs };
-    g += err / slope;
+    const gNext = clampG(g + err / slope);
+    if (Math.abs(gNext - g) < 1e-6) { if (err > 0.05 && g >= gMax - 1e-6) rest.gainCapped = true; break; }
+    g = gNext;
   }
   pr(0.9, 'ساخت خروجی');
   limiterGains(env, N, fs, ceilDb, rel, dbToLin(bestG), sm);
@@ -530,7 +550,10 @@ function masterRender(srcL, srcR, fs, P, progress) {
 
 /* ---------- دیدر TPDF و ساخت فایل WAV (۱۶ یا ۲۴ بیت) ---------- */
 function encodeWav(L, R, fs, bits, dither) {
-  const N = L.length, bytes = bits / 8, dataLen = N * 2 * bytes;
+  const N = validateAudioInput(L, R, fs, 'WAV');
+  if (bits !== 16 && bits !== 24) throw new RangeError('عمق خروجی WAV فقط می‌تواند ۱۶ یا ۲۴ بیت باشد.');
+  const bytes = bits / 8, dataLen = N * 2 * bytes;
+  if (dataLen > 0xFFFFFFFF - 36) throw new RangeError('حجم فایل از محدودیت WAV/RIFF بیشتر است.');
   const buf = new ArrayBuffer(44 + dataLen), dv = new DataView(buf);
   const ws = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
   ws(0, 'RIFF'); dv.setUint32(4, 36 + dataLen, true); ws(8, 'WAVE'); ws(12, 'fmt ');
@@ -803,26 +826,34 @@ function mixKey(bp, fs) {
 }
 
 /* ---- تمپو: شار طیفی + خودهمبستگی با ترجیح محدوده معمول ---- */
-function detectBpm(L, R, fs) {
-  const N = L.length, NF = 1024, hop = Math.round(fs / 100), fr = Math.floor((N - NF) / hop); if (fr < 400) return 0;
-  const win = new Float64Array(NF); for (let i = 0; i < NF; i++) win[i] = 0.5 - 0.5 * Math.cos(TWO_PI * i / NF);
-  const re = new Float64Array(NF), im = new Float64Array(NF), kmax = Math.min(NF / 2, Math.floor(8000 / (fs / NF)));
-  let prev = new Float64Array(kmax + 1), cur = new Float64Array(kmax + 1); const flux = new Float64Array(fr);
-  for (let f = 0; f < fr; f++) {
-    const s = f * hop; for (let i = 0; i < NF; i++) { re[i] = 0.5 * (L[s + i] + R[s + i]) * win[i]; im[i] = 0; }
-    fftInPlace(re, im);
-    let fl = 0; for (let k = 1; k <= kmax; k++) { cur[k] = Math.log(1 + 30 * Math.hypot(re[k], im[k])); const d = cur[k] - prev[k]; if (d > 0) fl += d; }
-    flux[f] = f ? fl : 0; const t = prev; prev = cur; cur = t;
-  }
-  const env = new Float64Array(fr), W = 25;
-  for (let f = 0; f < fr; f++) { let s = 0, c = 0; for (let j = Math.max(0, f - W); j <= Math.min(fr - 1, f + W); j++) { s += flux[j]; c++; } env[f] = Math.max(0, flux[f] - s / c); }
-  let best = 0, bestScore = -1, bestLag = 0; const rs = [];
-  for (let lag = 28; lag <= 105; lag++) { let r = 0; for (let f = 0; f + lag < fr; f++) r += env[f] * env[f + lag]; r /= (fr - lag); rs[lag] = r; }
-  for (let lag = 30; lag <= 100; lag++) { const bpm = 6000 / lag, w = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 120) / 0.8, 2)), sc = rs[lag] * w; if (sc > bestScore) { bestScore = sc; bestLag = lag; } }
-  const a = rs[bestLag - 1], b = rs[bestLag], c = rs[bestLag + 1], den = a - 2 * b + c, off = den !== 0 ? 0.5 * (a - c) / den : 0;
-  best = 6000 / (bestLag + Math.max(-1, Math.min(1, off)));
-  return Math.round(best * 10) / 10;
+/* همان الگوریتم studio-worker (یک منبع حقیقت برای تمپو)؛ ۰ یعنی نامشخص */
+function estimateBpmCore(L, R, fs) {
+  if (!Number.isFinite(fs) || fs < 4000 || fs > 192000 || !L || !R || L.length !== R.length) return { bpm: null, confidence: 0 };
+  const x = ((x) => { for (let i = 0; i < x.length; i++) x[i] = 0.5 * (L[i] + R[i]); return x; })(new Float32Array(L.length)), step = Math.max(1, Math.floor(fs / 200)), env = [];
+  for (let i = 0; i + step <= x.length; i += step) { let e = 0; for (let j = 0; j < step; j++) e += x[i + j] * x[i + j]; env.push(Math.sqrt(e / step)); }
+  const rate = fs / step, n = env.length, d = new Float32Array(n); let mean = 0;
+  for (let i = 1; i < n; i++) { d[i] = Math.max(0, env[i] - env[i - 1]); mean += d[i]; } mean /= Math.max(1, n - 1);
+  if (n < Math.ceil(rate * 1.5) || mean < 1e-6) return { bpm: null, confidence: 0 };
+  for (let i = 0; i < n; i++) d[i] -= mean;
+  let v0 = 0; for (let i = 0; i < n; i++) v0 += d[i] * d[i]; if (v0 <= 0) return { bpm: null, confidence: 0 };
+  const acAt = (lag) => { // fractional-lag autocorrelation (linear interpolation), normalised by variance
+    if (lag < 1 || lag >= n - 2) return 0; const li = Math.floor(lag), fr = lag - li; let c = 0;
+    for (let i = li + 1; i < n; i++) c += d[i] * (d[i - li] * (1 - fr) + d[i - li - 1] * fr);
+    return c / v0 * (n / (n - lag));
+  };
+  const comb = (bpm) => { const L1 = rate * 60 / bpm; let s = 0, w = 0; for (let m = 1; m <= 4; m++) { const lag = L1 * m; if (lag >= n * 0.5) break; const a = acAt(lag); s += a / m; w += 1 / m; } return w ? s / w : 0; };
+  const prior = (bpm) => Math.exp(-0.5 * Math.pow(Math.log2(bpm / 130) / 0.9, 2));
+  const sc = new Map(); let bestB = 0, best = -Infinity;
+  for (let b = 60; b <= 190; b += 0.5) { const s = comb(b) * prior(b); sc.set(b, s); if (s > best) { best = s; bestB = b; } }
+  if (!(best > 0)) return { bpm: null, confidence: 0 };
+  let rb = bestB, rs = best; // refine at 0.05 BPM around the best (raw score, no prior: prior is smooth)
+  for (let b = bestB - 0.6; b <= bestB + 0.6; b += 0.05) { const s = comb(b) * prior(b); if (s > rs) { rs = s; rb = b; } }
+  // confidence: peak vs median of coarse scores (how much the winner stands out)
+  const vals = [...sc.values()].sort((a, b) => a - b), med = vals[vals.length >> 1], top2 = (() => { let r = 0; for (const [b, s] of sc) if (Math.abs(b - bestB) > 3 && !(Math.abs(b - bestB * 2) < 3 || Math.abs(b - bestB / 2) < 3) && s > r) r = s; return r; })();
+  const confidence = Math.max(0, Math.min(1, (best - Math.max(med, top2 * 0.999)) / Math.max(best, 1e-12)));
+  return { bpm: Math.round(rb * 10) / 10, confidence };
 }
+function detectBpm(L, R, fs) { const r = estimateBpmCore(L, R, fs); return r.bpm ? r.bpm : 0; }
 function analyzeMusic(L, R, fs, bp) { return { key: mixKey(bp, fs), bpm: detectBpm(L, R, fs) }; }
 
 'use strict';
@@ -959,7 +990,38 @@ function scaleShift(note, tonic, minor, steps) {
   return tonic + o2 * 12 + sc[d2];
 }
 /* opt: {key:{tonic,minor}, tune:0..1, lead:dB|null, soft:0..1, voices:[{steps|semis, level, pan, delay, detune}]} */
+function validateHarmonyInput(L, R, fs, an, opt) {
+  validateAudioInput(L, R, fs, 'هارمونی');
+  if (!an || !an.f0 || !an.midi || !an.note || !Array.isArray(an.marks) ||
+      !Number.isFinite(an.hop) || an.hop <= 0 || !Number.isFinite(an.W) || an.W < 2 ||
+      an.f0.length !== an.midi.length || an.f0.length !== an.note.length)
+    throw new TypeError('هارمونی: داده‌های تحلیل و علامت‌های دوره ناقص یا ناسازگارند.');
+  if (!opt || typeof opt !== 'object') throw new TypeError('هارمونی: تنظیمات نامعتبرند.');
+  const finiteRange = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi;
+  if (opt.key && (!Number.isInteger(opt.key.tonic) || opt.key.tonic < 0 || opt.key.tonic > 11 || typeof opt.key.minor !== 'boolean'))
+    throw new RangeError('هارمونی: گام انتخاب‌شده نامعتبر است.');
+  if (opt.tune !== undefined && !finiteRange(opt.tune, 0, 1)) throw new RangeError('هارمونی: دقت پیچ باید بین صفر و یک باشد.');
+  if (opt.soft !== undefined && !finiteRange(opt.soft, 0, 1)) throw new RangeError('هارمونی: نرمی باید بین صفر و یک باشد.');
+  if (opt.lead !== undefined && opt.lead !== null && !finiteRange(opt.lead, -60, 6)) throw new RangeError('هارمونی: سطح صدای اصلی نامعتبر است.');
+  if (!Array.isArray(opt.voices) || !opt.voices.length || opt.voices.length > 8) throw new RangeError('هارمونی: باید بین یک تا هشت لایه انتخاب شود.');
+  for (const v of opt.voices) {
+    if (!v || typeof v !== 'object') throw new TypeError('هارمونی: تنظیم یکی از لایه‌ها نامعتبر است.');
+    if (!finiteRange(v.level === undefined ? 0 : v.level, -60, 6) || !finiteRange(v.pan === undefined ? 0 : v.pan, -1, 1) ||
+        !finiteRange(v.delay === undefined ? 0 : v.delay, 0, 100) || !finiteRange(v.detune === undefined ? 0 : v.detune, 0, 50))
+      throw new RangeError('هارمونی: سطح، پن، تأخیر یا ناهمسانی یکی از لایه‌ها خارج از محدوده است.');
+    const hasSteps = Number.isInteger(v.steps), hasSemis = Number.isInteger(v.semis);
+    if (hasSteps === hasSemis || (hasSteps && (v.steps < -14 || v.steps > 14)) || (hasSemis && (v.semis < -24 || v.semis > 24)))
+      throw new RangeError('هارمونی: فاصله نت لایه نامعتبر است.');
+  }
+  for (let i = 0; i < an.f0.length; i++) {
+    if (!Number.isFinite(an.f0[i]) || !Number.isFinite(an.midi[i]) || !Number.isFinite(an.note[i]))
+      throw new TypeError('هارمونی: داده غیرمعتبر در تحلیل نت، فریم ' + i + '.');
+  }
+  for (const marks of an.marks) if (!(marks instanceof Int32Array) || marks.length < 4)
+    throw new TypeError('هارمونی: علامت‌های دوره صوتی نامعتبرند.');
+}
 function harmonize(L, R, fs, an, opt, progress) {
+  validateHarmonyInput(L, R, fs, an, opt);
   const N = L.length, mono = new Float32Array(N), key = opt.key || an.key || { tonic: 0, minor: false }, n = an.f0.length;
   for (let i = 0; i < N; i++) mono[i] = (L[i] + R[i]) * 0.5;
   const leadG = opt.lead === null || opt.lead === undefined ? 1 : Math.pow(10, opt.lead / 20), outL = new Float32Array(N), outR = new Float32Array(N);
@@ -975,7 +1037,7 @@ function harmonize(L, R, fs, an, opt, progress) {
       rf[f] = Math.pow(2, ((tgt - nt) + tune * (nt - m) + lfo) / 12); trk[f] = tgt + tune * (nt - m);
     }
     let y = psolaVoice(mono, fs, an, rf);
-    if (opt.soft > 0.01) { const c = rbj('lp', fs, 9000 - 5000 * opt.soft, 0.70710678, 0), t = new Float32Array(N), o = new Float32Array(N); new Biq(c).process(y, t, 0, N); new Biq(c).process(t, o, 0, N); y = o; }
+    if (opt.soft > 0.01) { const cutoff = Math.min(fs * 0.45, 9000 - 5000 * opt.soft), c = rbj('lp', fs, cutoff, 0.70710678, 0), t = new Float32Array(N), o = new Float32Array(N); new Biq(c).process(y, t, 0, N); new Biq(c).process(t, o, 0, N); y = o; }
     const dly = Math.round(fs * (v.delay || 0) / 1000), ang = ((v.pan || 0) + 1) * Math.PI / 4, g = Math.pow(10, (v.level || 0) / 20), gl = Math.cos(ang) * g * 1.414, gr = Math.sin(ang) * g * 1.414;
     for (let i = dly; i < N; i++) { const s = y[i - dly]; outL[i] += s * gl; outR[i] += s * gr; }
   });
@@ -1011,10 +1073,31 @@ function detectTuning(an) {
 }
 /* opt: {allowed:Uint8Array(24), offset:نیم‌پرده، amount:0..1، speed:ms، vib:0..1، maxShift:نیم‌پرده، shift:جابه‌جایی کلی پیچ (نیم‌پرده)، formant:جابه‌جایی رنگ صدا (نیم‌پرده)} */
 function autotune(L, R, fs, an, opt) {
-  const n = an.f0.length, N = L.length, hopT = an.hop / fs, al = opt.allowed, off = opt.offset || 0;
-  const shiftAll = opt.shift || 0, formant = opt.formant || 0;
-  const amount = opt.amount === undefined ? 1 : opt.amount, vib = opt.vib === undefined ? 0.8 : opt.vib, maxS = opt.maxShift || 3;
-  const aSm = opt.speed > 0 ? 1 - Math.exp(-hopT / (opt.speed / 1000)) : 1;
+  // قرارداد ورودی اتوتیون: از دریافت تنظیمات ناقص/ناسازگار جلوگیری کن؛
+  // این کنترل‌ها عمداً سبک‌اند چون خود فایل هنگام ورود به Worker اعتبارسنجی شده است.
+  if (!(L instanceof Float32Array) || !(R instanceof Float32Array) || !L.length || L.length !== R.length)
+    throw new TypeError('اتوتیون: کانال‌های صوتی نامعتبر یا ناهم‌اندازه‌اند.');
+  if (!Number.isFinite(fs) || fs < 8000 || fs > 96000)
+    throw new RangeError('اتوتیون: نرخ نمونه‌برداری نامعتبر است.');
+  if (!an || !an.f0 || !an.midi || !an.clar || !Number.isFinite(an.hop) || an.hop <= 0 ||
+      an.f0.length !== an.midi.length || an.f0.length !== an.clar.length)
+    throw new TypeError('اتوتیون: داده‌های تحلیل پیچ ناقص یا ناسازگارند.');
+  if (!opt || !opt.allowed || opt.allowed.length !== 24)
+    throw new TypeError('اتوتیون: مجموعه ۲۴ خانه نت‌های مجاز نامعتبر است.');
+  const finiteRange = (v, fallback, min, max, name) => {
+    v = v === undefined ? fallback : Number(v);
+    if (!Number.isFinite(v) || v < min || v > max) throw new RangeError('اتوتیون: مقدار ' + name + ' خارج از محدوده است.');
+    return v;
+  };
+  const n = an.f0.length, N = L.length, hopT = an.hop / fs, al = opt.allowed;
+  const off = finiteRange(opt.offset, 0, -0.5, 0.5, 'کوک مرجع');
+  const shiftAll = finiteRange(opt.shift, 0, -24, 24, 'انتقال کلی');
+  const formant = finiteRange(opt.formant, 0, -8, 8, 'فرمانت');
+  const amount = finiteRange(opt.amount, 1, 0, 1, 'میزان اصلاح');
+  const vib = finiteRange(opt.vib, 0.8, 0, 1, 'حفظ ویبراتو');
+  const speed = finiteRange(opt.speed, 130, 0, 2000, 'سرعت اصلاح');
+  const maxS = finiteRange(opt.maxShift, 3, 0, 12, 'حداکثر جابه‌جایی');
+  const aSm = speed > 0 ? 1 - Math.exp(-hopT / (speed / 1000)) : 1;
   let any = false; for (let k = 0; k < 24; k++) if (al[k]) any = true;
   const ratio = new Float32Array(n).fill(Math.pow(2, shiftAll / 12)), out = new Float32Array(n), m = an.midi;
   for (let f = 0; f < n; f++) out[f] = an.f0[f] > 0 ? m[f] + shiftAll : 0;
@@ -1057,6 +1140,9 @@ self.onmessage = (ev) => {
   const m = ev.data, id = m.id;
   const prog = (p, t) => self.postMessage({ id, type: 'progress', p, t });
   try {
+    if (m.cmd === 'analyze' || m.cmd === 'master' || m.cmd === 'vocal' || m.cmd === 'encode') {
+      validateAudioInput(m.L, m.R, m.fs, m.cmd);
+    }
     if (m.cmd === 'analyze') {
       const r = analyzeAll(m.L, m.R, m.fs, prog);
       r.eq = suggestEQ(r.oct);

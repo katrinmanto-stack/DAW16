@@ -14,22 +14,40 @@ const ltr = (s) => '\u2066' + s + '\u2069';
 
 /* ---- Worker پردازش DSP (فایل جدا: workers/audio-worker.js) ---- */
 let worker = null, jobId = 0; const jobs = new Map();
+function settleWorkerJobs(error) {
+  for (const [id, job] of jobs) { jobs.delete(id); try { job.rej(error); } catch (_) { /* promise callback must not block cleanup */ } }
+}
+function invalidateWorker(instance, error) {
+  // رویداد دیررس Worker قدیمی نباید نمونه‌ی جدید را از کار بیندازد.
+  if (worker === instance) worker = null;
+  try { instance.terminate(); } catch (_) { /* already terminated */ }
+  settleWorkerJobs(error || new Error('ارتباط با موتور پردازش صوتی قطع شد.'));
+}
 function ensureWorker() {
   if (worker) return worker;
-  worker = new Worker('./workers/audio-worker.js');
-  worker.onmessage = (ev) => {
-    const m = ev.data, j = jobs.get(m.id); if (!j) return;
-    if (m.type === 'progress') { if (j.onp) j.onp(m.p, m.t); return; }
+  const instance = new Worker('./workers/audio-worker.js');
+  worker = instance;
+  instance.onmessage = (ev) => {
+    const m = ev && ev.data;
+    if (!m || !Number.isInteger(m.id)) return;
+    const j = jobs.get(m.id); if (!j) return;
+    if (m.type === 'progress') { if (j.onp) { try { j.onp(m.p, m.t); } catch (_) { /* UI progress callback is non-fatal */ } } return; }
     jobs.delete(m.id);
-    if (m.type === 'done') j.res(m.result); else j.rej(new Error(m.message));
+    if (m.type === 'done') j.res(m.result);
+    else if (m.type === 'error') j.rej(new Error(m.message || 'خطای پردازش صوتی'));
+    else j.rej(new Error('پاسخ نامعتبر از موتور پردازش صوتی دریافت شد.'));
   };
-  worker.onerror = (e) => { for (const j of jobs.values()) j.rej(new Error(e.message || 'خطای پردازش')); jobs.clear(); };
-  return worker;
+  const fail = (e) => invalidateWorker(instance, new Error((e && e.message) || 'خطای ارتباط با موتور پردازش صوتی'));
+  instance.onerror = (e) => { if (e && e.preventDefault) e.preventDefault(); fail(e); };
+  instance.onmessageerror = () => fail(new Error('پاسخ موتور پردازش صوتی قابل خواندن نیست.'));
+  return instance;
 }
 function callWorker(msg, transfer, onp) {
   return new Promise((res, rej) => {
-    const id = ++jobId; jobs.set(id, { res, rej, onp });
-    ensureWorker().postMessage(Object.assign({ id }, msg), transfer || []);
+    const id = ++jobId;
+    jobs.set(id, { res, rej, onp });
+    try { ensureWorker().postMessage(Object.assign({ id }, msg), transfer || []); }
+    catch (error) { jobs.delete(id); rej(error instanceof Error ? error : new Error(String(error))); }
   });
 }
 function setStatus(t, p) {
@@ -112,18 +130,21 @@ async function decodeFile(file) {
   const R = buf.numberOfChannels > 1 ? new Float32Array(buf.getChannelData(1)) : new Float32Array(L);
   return { L, R, fs: buf.sampleRate };
 }
+let fileLoadSequence = 0;
 async function loadFile(file) {
   if (!file) return;
+  const sequence = ++fileLoadSequence;
   stopPlay(); setStatus('در حال خواندن فایل…', 0.02);
   try {
     const d = await decodeFile(file);
+    if (sequence !== fileLoadSequence) return;
     if (d.L.length < d.fs * 2) { setStatus('فایل خیلی کوتاه است. حداقل دو ثانیه لازم است.'); return; }
     if (d.L.length > d.fs * 900) { setStatus('آهنگ بیشتر از ۱۵ دقیقه است. برای جلوگیری از پر شدن حافظه، فایل کوتاه‌تری را امتحان کن.', 0); return; }
     S.fs = d.fs; S.L = d.L; S.R = d.R; S.name = file.name; S.isExample = false;
-    await afterLoad();
-  } catch (e) { setStatus(e && e.message === 'big' ? 'فایل بزرگ‌تر از ۲۵۰ مگابایت است و خوانده نمی‌شود.' : 'این فایل خوانده نشد. یک WAV، MP3 یا FLAC دیگر را امتحان کن.', 0); }
+    await afterLoad(sequence);
+  } catch (e) { if (sequence === fileLoadSequence) setStatus(e && e.message === 'big' ? 'فایل بزرگ‌تر از ۲۵۰ مگابایت است و خوانده نمی‌شود.' : 'این فایل خوانده نشد. یک WAV، MP3 یا FLAC دیگر را امتحان کن.', 0); }
 }
-async function afterLoad() {
+async function afterLoad(sequence) {
   S.mL = S.mR = S.man = null; S.bufA = S.bufB = null; S.offset = 0;
   $('fileName').textContent = S.isExample ? 'آهنگ نمونه' : S.name;
   $('exampleTag').hidden = !S.isExample;
@@ -131,13 +152,16 @@ async function afterLoad() {
   $('playBtn').disabled = true; $('masterBtn').disabled = true; $('saveBtn').disabled = true;
   setStatus('در حال تحلیل آهنگ…', 0.05);
   const aL = S.L.slice(), aR = S.R.slice();
-  S.an = await callWorker({ cmd: 'analyze', L: aL, R: aR, fs: S.fs }, [aL.buffer, aR.buffer], (p, t) => setStatus(t + '…', p * 0.9));
+  const analysis = await callWorker({ cmd: 'analyze', L: aL, R: aR, fs: S.fs }, [aL.buffer, aR.buffer], (p, t) => { if (sequence == null || sequence === fileLoadSequence) setStatus(t + '…', p * 0.9); });
+  if (sequence != null && sequence !== fileLoadSequence) return;
+  S.an = analysis;
   S.bufA = makeBuf(S.L, S.R);
   // پیشنهاد EQ بر پایه هدف عمومی یا مرجع
   applyPreset(S.preset, true);
   setRestoreDefaults(); rpAutoApply();
   renderAll(); S.dirty = false; updateDirty();
   $('playBtn').disabled = false; $('masterBtn').disabled = false;
+  if (typeof window.MAS_onTrackReady === 'function') window.MAS_onTrackReady(); // مدیریت پروژه: تنظیمات ذخیره‌شده بعد از پریست و تنظیم خودکار اعمال می‌شود
   await runMaster();
 }
 function suggestEqLocal() {

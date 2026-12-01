@@ -73,3 +73,20 @@ test('encodeWav: valid RIFF header for 16 and 24 bit', () => {
     assert.equal(b.toString('ascii', 0, 4), 'RIFF'); assert.equal(b.readUInt16LE(34), bits); assert.equal(b.readUInt32LE(40), b.length - 44);
   }
 });
+
+
+test('audio input validation rejects mismatched channels, invalid sample rates and non-finite samples', () => {
+  const V = loadWorker(['validateAudioInput']);
+  assert.equal(V.validateAudioInput(new Float32Array(16), new Float32Array(16), 48000), 16);
+  assert.throws(() => V.validateAudioInput(new Float32Array(16), new Float32Array(15), 48000), /طول کانال/);
+  assert.throws(() => V.validateAudioInput(new Float32Array(16), new Float32Array(16), 0), /نرخ نمونه/);
+  const bad = new Float32Array(16); bad[7] = NaN;
+  assert.throws(() => V.validateAudioInput(bad, new Float32Array(16), 44100), /نمونه غیرمعتبر/);
+});
+
+test('WAV encoder rejects unsupported bit depth and non-finite audio instead of silently writing zeros', () => {
+  const L = new Float32Array(16), R = new Float32Array(16);
+  assert.throws(() => W.encodeWav(L, R, 44100, 32, false), /۱۶ یا ۲۴/);
+  L[3] = Infinity;
+  assert.throws(() => W.encodeWav(L, R, 44100, 24, false), /نمونه غیرمعتبر/);
+});
