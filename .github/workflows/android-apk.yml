@@ -31,6 +31,27 @@ jobs:
       - name: Install Dependencies
         run: npm install --no-audit --no-fund
 
+      # پاکسازی فایل های قدیمی نسخه های قبلی
+      - name: Cleanup Old V15-V17 Files
+        run: |
+          rm -f css/v15.css
+          rm -f css/v16.css
+          rm -f css/v17.css
+          rm -f js/v16-workspace.js
+
+          echo "Old files removed"
+
+      # بررسی نسخه پروژه
+      - name: Verify V18.1
+        run: |
+          test -f index.html
+          test -f package.json
+          test -f scripts/patch-android.js
+
+          node -e "if(require('./package.json').version !== '18.1.0') process.exit(1)"
+
+          echo "MAS STUDIO V18.1 verified"
+
       - name: Run Tests
         run: npm test
 
